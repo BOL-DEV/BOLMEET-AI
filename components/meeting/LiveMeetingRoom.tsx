@@ -175,55 +175,218 @@ function LiveMeetingRoomContent({
   const micTrack = micPublication?.track;
   const isMicEnabled = micPublication ? !micPublication.isMuted : false;
 
-  // 1. WebSocket Client: Connect to server and parse incoming broadcasts
+  // 1. Establish direct WebSocket connection to Deepgram
   React.useEffect(() => {
-    if (!room) return;
+    if (!room || isSimulating) return;
 
-    const participantName = room.localParticipant.name || guestName || "Participant";
-    const wsUrl = `ws://127.0.0.1:3001?meetingId=${meetingId}&speakerName=${encodeURIComponent(participantName)}&simulate=${isSimulating}`;
-    
-    console.log("[LiveMeetingRoom] Connecting to transcription WebSocket: ", wsUrl);
-    
-    const ws = new WebSocket(wsUrl);
-    wsRef.current = ws;
+    let ws: WebSocket | null = null;
+    let isClosed = false;
 
-    ws.onopen = () => {
-      console.log("[LiveMeetingRoom] Transcript WebSocket opened");
-      setAiStatus("listening");
-    };
-
-    ws.onmessage = (event) => {
+    async function startDeepgram() {
       try {
-        const payload = JSON.parse(event.data);
-        if (payload.type === "TRANSCRIPT_RECEIVED") {
-          setTranscripts((prev) => {
-            if (prev.some((t) => t.id === payload.data.id)) return prev;
-            return [...prev, payload.data];
-          });
-        } else if (payload.type === "VISUAL_CONTEXT_RECEIVED") {
-          setVisuals((prev) => {
-            if (prev.some((v) => v.id === payload.data.id)) return prev;
-            return [...prev, payload.data];
-          });
+        console.log("[LiveMeetingRoom] Fetching ephemeral Deepgram key...");
+        const tokenRes = await fetch("/api/deepgram/token");
+        if (!tokenRes.ok) {
+          throw new Error("Failed to fetch Deepgram token");
         }
+        const tokenData = await tokenRes.json();
+        const tempKey = tokenData.key;
+
+        if (isClosed) return;
+
+        const wsUrl = "wss://api.deepgram.com/v1/listen?model=nova-2&encoding=linear16&sample_rate=16000&channels=1&interim_results=false&punctuate=true&smart_format=true";
+        console.log("[LiveMeetingRoom] Opening direct socket to Deepgram Cloud...");
+        ws = new WebSocket(wsUrl, ["token", tempKey]);
+        wsRef.current = ws;
+
+        ws.onopen = () => {
+          console.log("[LiveMeetingRoom] Direct Deepgram WebSocket opened");
+          setAiStatus("listening");
+        };
+
+        ws.onmessage = async (event) => {
+          try {
+            const response = JSON.parse(event.data);
+            const transcriptText = response.channel?.alternatives?.[0]?.transcript || "";
+            const confidence = response.channel?.alternatives?.[0]?.confidence || 0;
+
+            if (transcriptText.trim() && response.is_final) {
+              const startTime = response.start || 0;
+              const duration = response.duration || 0;
+              const endTime = startTime + duration;
+              const participantName = room.localParticipant.name || guestName || "Participant";
+
+              console.log(`[Deepgram Live] Speech finalized: "${transcriptText}"`);
+
+              // 1. Save to DB via Next.js Serverless Route
+              const saveRes = await fetch("/api/meeting/transcript", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  meetingId,
+                  speakerName: participantName,
+                  content: transcriptText,
+                  startTime,
+                  endTime,
+                  confidence,
+                }),
+              });
+
+              if (!saveRes.ok) {
+                console.error("[LiveMeetingRoom] Failed to save transcript:", await saveRes.text());
+                return;
+              }
+
+              const result = await saveRes.json();
+              const savedSegment = result.data;
+
+              // 2. Render locally
+              setTranscripts((prev) => {
+                if (prev.some((t) => t.id === savedSegment.id)) return prev;
+                return [...prev, savedSegment];
+              });
+
+              // 3. Broadcast to peers in the room via LiveKit WebRTC Data Channel
+              const payload = JSON.stringify({
+                type: "TRANSCRIPT_RECEIVED",
+                data: savedSegment,
+              });
+              const encoder = new TextEncoder();
+              await room.localParticipant.publishData(encoder.encode(payload), { reliable: true });
+            }
+          } catch (err) {
+            console.error("[LiveMeetingRoom] Error processing Deepgram message:", err);
+          }
+        };
+
+        ws.onerror = (err) => {
+          console.error("[LiveMeetingRoom] Direct Deepgram WebSocket error:", err);
+        };
+
+        ws.onclose = () => {
+          console.log("[LiveMeetingRoom] Direct Deepgram WebSocket closed");
+          if (!isClosed) {
+            setTimeout(startDeepgram, 3000);
+          }
+        };
+
       } catch (err) {
-        console.error("[LiveMeetingRoom] Error parsing socket data: ", err);
+        console.error("[LiveMeetingRoom] Direct Deepgram initialization failed:", err);
+        if (!isClosed) {
+          setTimeout(startDeepgram, 5000);
+        }
       }
-    };
+    }
 
-    ws.onerror = (err) => {
-      console.error("[LiveMeetingRoom] WebSocket encountered error: ", err);
-    };
-
-    ws.onclose = () => {
-      console.log("[LiveMeetingRoom] Transcript WebSocket closed");
-    };
+    startDeepgram();
 
     return () => {
-      ws.close();
+      isClosed = true;
+      if (ws) {
+        ws.close();
+      }
       wsRef.current = null;
     };
   }, [room, meetingId, guestName, isSimulating]);
+
+  // 1.1 Livekit WebRTC Data Channel Subscription Listener
+  React.useEffect(() => {
+    if (!room) return;
+
+    const onDataReceived = (payload: Uint8Array, participant: any) => {
+      const decoder = new TextDecoder();
+      const text = decoder.decode(payload);
+      try {
+        const parsed = JSON.parse(text);
+        if (parsed.type === "TRANSCRIPT_RECEIVED") {
+          setTranscripts((prev) => {
+            if (prev.some((t) => t.id === parsed.data.id)) return prev;
+            return [...prev, parsed.data];
+          });
+        } else if (parsed.type === "VISUAL_CONTEXT_RECEIVED") {
+          setVisuals((prev) => {
+            if (prev.some((v) => v.id === parsed.data.id)) return prev;
+            return [...prev, parsed.data];
+          });
+        }
+      } catch (err) {
+        console.error("[LiveMeetingRoom] Failed to parse room WebRTC data packet:", err);
+      }
+    };
+
+    room.on(RoomEvent.DataReceived, onDataReceived);
+
+    return () => {
+      room.off(RoomEvent.DataReceived, onDataReceived);
+    };
+  }, [room]);
+
+  // 1.2 Client-Side Simulation Loop
+  React.useEffect(() => {
+    if (!isSimulating || !room) return;
+
+    const SIMULATION_SCRIPTS = [
+      "Hello everyone! Welcome to the BOLMEET AI session. Let's align on today's objectives.",
+      "I have synchronized our Prisma models and validated the PostgreSQL tables.",
+      "Excellent! Does our video layout support responsive grid adjustments?",
+      "Yes, if a member begins screen sharing, tiles automatically adapt into a vertical column.",
+      "Perfect. Let's verify that the WebSocket proxy is forwarding raw audio chunks safely.",
+      "I am tracking the database audit logs now to confirm transcript chunks are recorded.",
+      "The real-time transcript broadcasting pipeline is fully functional.",
+      "Great. Let's wrap up this part of the testing cycle. Speak to you all soon!"
+    ];
+
+    let scriptIndex = 0;
+    const participantName = room.localParticipant.name || guestName || "Participant";
+
+    const runSimulationStep = async () => {
+      try {
+        const text = SIMULATION_SCRIPTS[scriptIndex];
+        scriptIndex = (scriptIndex + 1) % SIMULATION_SCRIPTS.length;
+
+        console.log(`[Simulation] Saving and broadcasting: "${text}"`);
+
+        const response = await fetch("/api/meeting/transcript", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            meetingId,
+            speakerName: participantName,
+            content: text,
+            startTime: scriptIndex * 6,
+            endTime: (scriptIndex + 1) * 6,
+            confidence: 0.99,
+          }),
+        });
+
+        if (response.ok) {
+          const result = await response.json();
+          const savedSegment = result.data;
+
+          setTranscripts((prev) => {
+            if (prev.some((t) => t.id === savedSegment.id)) return prev;
+            return [...prev, savedSegment];
+          });
+
+          const payload = JSON.stringify({
+            type: "TRANSCRIPT_RECEIVED",
+            data: savedSegment,
+          });
+          const encoder = new TextEncoder();
+          await room.localParticipant.publishData(encoder.encode(payload), { reliable: true });
+        }
+      } catch (err) {
+        console.error("[LiveMeetingRoom] Simulation step failed:", err);
+      }
+    };
+
+    setAiStatus("listening");
+    const interval = setInterval(runSimulationStep, 6000);
+
+    return () => {
+      clearInterval(interval);
+    };
+  }, [isSimulating, room, meetingId, guestName]);
 
   // 3. Screen Share Capture Loop (Phase 5)
   React.useEffect(() => {
@@ -282,13 +445,14 @@ function LiveMeetingRoomContent({
           if (result.success) {
             console.log("[LiveMeetingRoom] Screenshot uploaded and analyzed successfully:", result);
             
-            // Broadcast to the WebSocket server so other participants receive it
-            if (wsRef.current && wsRef.current.readyState === 1) { // 1 = OPEN
-              wsRef.current.send(JSON.stringify({
-                type: "VISUAL_CONTEXT_SUBMITTED",
-                data: result.visualContext,
-              }));
-            }
+            // Broadcast to all peers in the room using LiveKit Data Channel!
+            const payload = JSON.stringify({
+              type: "VISUAL_CONTEXT_RECEIVED",
+              data: result.visualContext,
+            });
+            const encoder = new TextEncoder();
+            room.localParticipant.publishData(encoder.encode(payload), { reliable: true })
+              .catch((e) => console.error("[LiveMeetingRoom] Failed to broadcast visual context:", e));
 
             setVisuals((prev) => {
               if (prev.some((v) => v.id === result.visualContext.id)) return prev;
@@ -332,7 +496,7 @@ function LiveMeetingRoomContent({
         processor.onaudioprocess = (e) => {
           const inputData = e.inputBuffer.getChannelData(0);
           const pcmBuffer = convertFloat32To16BitPCM(inputData);
-          if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+          if (wsRef.current && wsRef.current.readyState === 1) { // 1 = OPEN
             wsRef.current.send(pcmBuffer);
           }
         };
