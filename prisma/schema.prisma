@@ -1,0 +1,189 @@
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  ADMIN
+  MEMBER
+}
+
+enum ParticipantRole {
+  HOST
+  MEMBER
+  GUEST
+}
+
+enum MeetingEventType {
+  PARTICIPANT_JOINED
+  PARTICIPANT_LEFT
+  SCREEN_STARTED
+  SCREEN_STOPPED
+  MEETING_STARTED
+  MEETING_ENDED
+}
+
+enum MeetingStatus {
+  UPCOMING
+  ACTIVE
+  COMPLETED
+}
+
+model User {
+  id           String        @id @default(uuid())
+  clerkId      String        @unique
+  name         String?
+  email        String        @unique
+  avatar       String?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  memberships  Membership[]
+  meetings     Meeting[]     @relation("HostMeetings")
+  participants Participant[]
+  tasks        Task[]        @relation("TaskAssignee")
+}
+
+model Organization {
+  id          String       @id @default(uuid())
+  name        String
+  slug        String       @unique
+  ownerId     String // ID of the User who owns it
+  createdAt   DateTime     @default(now())
+  memberships Membership[]
+  meetings    Meeting[]
+}
+
+model Membership {
+  id             String       @id @default(uuid())
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  role           Role         @default(MEMBER)
+
+  @@unique([userId, organizationId])
+}
+
+model Meeting {
+  id             String        @id @default(uuid())
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  hostId         String
+  host           User          @relation("HostMeetings", fields: [hostId], references: [id])
+  title          String
+  description    String?
+  meetingCode    String        @unique // Unique code for joining
+  status         MeetingStatus @default(UPCOMING)
+  allowGuests    Boolean       @default(true) // guest access control flag
+  startedAt      DateTime?
+  endedAt        DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  participants Participant[]
+  transcripts  Transcript[]
+  decisions    Decision[]
+  tasks        Task[]
+  reports      MeetingReport[]
+  memories     MeetingMemory[]
+  events       MeetingEvent[]
+  screenCaptures ScreenCapture[]
+  visualContexts VisualContext[]
+}
+
+model Participant {
+  id        String          @id @default(uuid())
+  meetingId String
+  meeting   Meeting         @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  userId    String?
+  user      User?           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  guestName String?
+  role      ParticipantRole @default(GUEST)
+  joinedAt  DateTime        @default(now())
+  leftAt    DateTime?
+}
+
+model Transcript {
+  id          String   @id @default(uuid())
+  meetingId   String
+  meeting     Meeting  @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  speakerName String
+  content     String   @db.Text
+  startTime   Float
+  endTime     Float
+  confidence  Float
+  createdAt   DateTime @default(now())
+}
+
+model Decision {
+  id          String  @id @default(uuid())
+  meetingId   String
+  meeting     Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  title       String
+  description String  @db.Text
+}
+
+model Task {
+  id             String  @id @default(uuid())
+  meetingId      String
+  meeting        Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  assignedUserId String?
+  assignedUser   User?   @relation("TaskAssignee", fields: [assignedUserId], references: [id], onDelete: SetNull)
+  title          String
+  description    String? @db.Text
+  status         String  @default("TODO") // "TODO", "IN_PROGRESS", "DONE"
+}
+
+model MeetingReport {
+  id        String  @id @default(uuid())
+  meetingId String  @unique
+  meeting   Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  summary   String  @db.Text
+}
+
+model MeetingMemory {
+  id        String  @id @default(uuid())
+  meetingId String
+  meeting   Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  text      String  @db.Text
+
+  // Future pgvector embedding integration configuration placeholder.
+  // Unsupported("vector(768)") is prepared here and can be uncommented once pgvector is enabled.
+  // embedding Unsupported("vector(768)")?
+
+  createdAt DateTime @default(now())
+}
+
+model MeetingEvent {
+  id        String           @id @default(uuid())
+  meetingId String
+  meeting   Meeting          @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  type      MeetingEventType @default(PARTICIPANT_JOINED)
+  metadata  Json?
+  createdAt DateTime         @default(now())
+}
+
+model ScreenCapture {
+  id             String          @id @default(uuid())
+  meetingId      String
+  meeting        Meeting         @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  imageUrl       String
+  timestamp      DateTime        @default(now())
+  analysis       String          @db.Text
+  visualContexts VisualContext[]
+}
+
+model VisualContext {
+  id              String        @id @default(uuid())
+  meetingId       String
+  meeting         Meeting       @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  screenCaptureId String
+  screenCapture   ScreenCapture @relation(fields: [screenCaptureId], references: [id], onDelete: Cascade)
+  description     String        @db.Text
+  topics          Json
+}
