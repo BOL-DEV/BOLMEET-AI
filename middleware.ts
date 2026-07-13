@@ -7,6 +7,10 @@ const isPublicRoute = createRouteMatcher([
   "/meeting/(.*)",
   "/api/meetings(.*)",
   "/api/livekit/token(.*)",
+  "/api/deepgram/token(.*)",
+  "/api/meeting/history(.*)",
+  "/api/meeting/transcript(.*)",
+  "/api/meeting/screenshot(.*)",
 ]);
 
 const middleware = clerkMiddleware(async (auth, request) => {
@@ -15,17 +19,13 @@ const middleware = clerkMiddleware(async (auth, request) => {
   }
 });
 
-export function proxy(request: any, event: any) {
-  return middleware(request, event);
-}
-
-export default proxy;
+export default middleware;
 
 export const config = {
   matcher: [
-    // Skip Next.js internals and all static files, unless found in search params
-    '/((?!_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)',
-    // Always run for API routes and Server Actions
+    // Skip Next.js internals and all static files
+    '/((?!_next|[^?]*\\.[\\w]+$).*)',
+    // Always run for API routes
     '/(api|trpc)(.*)',
   ],
 };
