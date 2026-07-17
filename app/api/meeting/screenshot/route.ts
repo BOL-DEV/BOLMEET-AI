@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { uploadScreenshot } from "@/services/storage/screenshots";
 import { analyzeScreenshot } from "@/services/ai/vision/screenshot-analyzer";
+import { analyzeShareScreenshot } from "@/services/ai/vision/vision-agent";
+import { linkVisualWithTranscript } from "@/services/ai/vision/context-linker";
 
 export async function POST(req: NextRequest) {
   try {
@@ -18,7 +20,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "file screenshot is required" }, { status: 400 });
     }
 
-    // 1. Fetch meeting title metadata
+    // 1. Fetch meeting metadata
     const meeting = await prisma.meeting.findUnique({
       where: { id: meetingId },
     });
@@ -35,26 +37,23 @@ export async function POST(req: NextRequest) {
     const fileName = `frame-${Date.now()}.jpg`;
     const uploadResult = await uploadScreenshot(meetingId, fileName, imageBuffer);
 
-    // 4. Perform Vision analysis
-    let analysisResult = {
+    // 4. Run legacy analyzeScreenshot
+    let legacyAnalysis = {
       description: "Visual analysis was bypassed or unavailable.",
       topics: [] as string[],
       importantElements: [] as string[],
       relatedDiscussion: "No verbal connection parsed.",
     };
 
-    // If Gemini key is configured, perform analysis, else bypass for mock testing
     if (process.env.GEMINI_API_KEY) {
       try {
-        analysisResult = await analyzeScreenshot(meeting.title, transcriptContext, imageBuffer);
+        legacyAnalysis = await analyzeScreenshot(meeting.title, transcriptContext, imageBuffer);
       } catch (visErr) {
-        console.error("[API Screenshot] Vision analysis failed:", visErr);
-        // Fallback placeholder values to avoid failing upload chain
-        analysisResult.description = "Failed to compile AI interpretation of screen share.";
+        console.error("[API Screenshot] Legacy vision analysis failed:", visErr);
+        legacyAnalysis.description = "Failed to compile AI interpretation of screen share.";
       }
     } else {
-      // Mock analysis for offline simulation mode
-      analysisResult = {
+      legacyAnalysis = {
         description: "A meeting share of the analytics chart showing system metrics.",
         topics: ["System Performance", "Database", "Analytics"],
         importantElements: ["Performance Chart", "Load Index Tracker", "Active Status Indicator"],
@@ -62,13 +61,36 @@ export async function POST(req: NextRequest) {
       };
     }
 
-    // 5. Write database context entries in a transaction
+    // 5. Run new multimodal Vision AI Agent
+    let visionResult = {
+      description: legacyAnalysis.description,
+      extractedText: "Mock OCR: Visual text extraction bypassed.",
+      visualType: "UNKNOWN",
+      confidence: 1.0,
+    };
+
+    try {
+      visionResult = await analyzeShareScreenshot(imageBuffer, transcriptContext);
+    } catch (newVisErr) {
+      console.error("[API Screenshot] New Vision Agent analysis failed:", newVisErr);
+    }
+
+    // 6. Run new context linking tool
+    const now = new Date();
+    const correlation = await linkVisualWithTranscript(
+      meetingId,
+      visionResult.description,
+      visionResult.extractedText,
+      now
+    );
+
+    // 7. Write database entries inside a transaction
     const dbTransaction = await prisma.$transaction(async (tx) => {
       const screenCapture = await tx.screenCapture.create({
         data: {
           meetingId,
           imageUrl: uploadResult.imageUrl,
-          analysis: JSON.stringify(analysisResult),
+          analysis: JSON.stringify(legacyAnalysis),
         },
       });
 
@@ -76,12 +98,22 @@ export async function POST(req: NextRequest) {
         data: {
           meetingId,
           screenCaptureId: screenCapture.id,
-          description: analysisResult.description,
-          topics: analysisResult.topics,
+          description: legacyAnalysis.description,
+          topics: legacyAnalysis.topics,
         },
       });
 
-      return { screenCapture, visualContext };
+      const visualMemory = await tx.visualMemory.create({
+        data: {
+          meetingId,
+          imageUrl: uploadResult.imageUrl,
+          description: visionResult.description,
+          extractedText: visionResult.extractedText,
+          timestamp: now,
+        },
+      });
+
+      return { screenCapture, visualContext, visualMemory };
     });
 
     return NextResponse.json({
@@ -91,8 +123,16 @@ export async function POST(req: NextRequest) {
         ...dbTransaction.visualContext,
         imageUrl: dbTransaction.screenCapture.imageUrl,
         timestamp: dbTransaction.screenCapture.timestamp.toISOString(),
-        importantElements: analysisResult.importantElements,
-        relatedDiscussion: analysisResult.relatedDiscussion,
+        importantElements: legacyAnalysis.importantElements,
+        relatedDiscussion: legacyAnalysis.relatedDiscussion,
+        extractedText: visionResult.extractedText,
+      },
+      visualMemory: {
+        ...dbTransaction.visualMemory,
+        visualType: visionResult.visualType,
+        confidence: visionResult.confidence,
+        linkedInsight: correlation.linkedInsight,
+        matchedTranscripts: correlation.matchedTranscripts,
       },
     });
   } catch (err: any) {

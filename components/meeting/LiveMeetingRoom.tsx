@@ -19,6 +19,7 @@ import { MeetingSidebar } from "./MeetingSidebar";
 import { recordMeetingEventAction } from "@/features/meetings/actions";
 import { TranscriptSegment } from "./TranscriptPanel";
 import { VisualContextItem } from "./VisualContextPanel";
+import { captureVideoFrameToBlob } from "@/services/realtime/screenshot-capture";
 
 interface LiveMeetingRoomProps {
   meetingId: string;
@@ -145,8 +146,10 @@ function LiveMeetingRoomContent({
   // Transcription stream states
   const [transcripts, setTranscripts] = React.useState<TranscriptSegment[]>([]);
   const [visuals, setVisuals] = React.useState<VisualContextItem[]>([]);
+  const [events, setEvents] = React.useState<any[]>([]);
   const [isSimulating, setIsSimulating] = React.useState(false);
   const [aiStatus, setAiStatus] = React.useState<"idle" | "listening" | "processing" | "completed">("listening");
+  const [transcriptionError, setTranscriptionError] = React.useState<string | null>(null);
 
   // Fetch existing transcripts and visuals history on join/load
   React.useEffect(() => {
@@ -157,6 +160,13 @@ function LiveMeetingRoomContent({
           const data = await res.json();
           if (data.transcripts) setTranscripts(data.transcripts);
           if (data.visuals) setVisuals(data.visuals);
+        }
+
+        // Load Live AI events history
+        const evRes = await fetch(`/api/meeting/events?meetingId=${meetingId}`);
+        if (evRes.ok) {
+          const evData = await evRes.json();
+          if (evData.status === "success") setEvents(evData.events);
         }
       } catch (err) {
         console.error("[LiveMeetingRoom] Failed to load meeting history: ", err);
@@ -185,9 +195,17 @@ function LiveMeetingRoomContent({
     async function startDeepgram() {
       try {
         console.log("[LiveMeetingRoom] Fetching ephemeral Deepgram key...");
+        setTranscriptionError(null);
         const tokenRes = await fetch("/api/deepgram/token");
         if (!tokenRes.ok) {
-          throw new Error("Failed to fetch Deepgram token");
+          let errMsg = "Failed to fetch Deepgram token";
+          try {
+            const errData = await tokenRes.json();
+            if (errData.error) {
+              errMsg = errData.error;
+            }
+          } catch (_) {}
+          throw new Error(errMsg);
         }
         const tokenData = await tokenRes.json();
         const tempKey = tokenData.key;
@@ -202,6 +220,7 @@ function LiveMeetingRoomContent({
         ws.onopen = () => {
           console.log("[LiveMeetingRoom] Direct Deepgram WebSocket opened");
           setAiStatus("listening");
+          setTranscriptionError(null);
         };
 
         ws.onmessage = async (event) => {
@@ -239,6 +258,7 @@ function LiveMeetingRoomContent({
 
               const result = await saveRes.json();
               const savedSegment = result.data;
+              const newEvents = result.newEvents || [];
 
               // 2. Render locally
               setTranscripts((prev) => {
@@ -253,6 +273,20 @@ function LiveMeetingRoomContent({
               });
               const encoder = new TextEncoder();
               await room.localParticipant.publishData(encoder.encode(payload), { reliable: true });
+
+              // 4. Append and broadcast new live AI events if any
+              if (newEvents.length > 0) {
+                setEvents((prev) => {
+                  const filtered = newEvents.filter((ne: any) => !prev.some((pe) => pe.id === ne.id));
+                  return [...prev, ...filtered];
+                });
+
+                const evPayload = JSON.stringify({
+                  type: "AI_EVENT_RECEIVED",
+                  data: newEvents,
+                });
+                await room.localParticipant.publishData(encoder.encode(evPayload), { reliable: true });
+              }
             }
           } catch (err) {
             console.error("[LiveMeetingRoom] Error processing Deepgram message:", err);
@@ -270,8 +304,9 @@ function LiveMeetingRoomContent({
           }
         };
 
-      } catch (err) {
+      } catch (err: any) {
         console.error("[LiveMeetingRoom] Direct Deepgram initialization failed:", err);
+        setTranscriptionError(err.message || "Failed to initialize Deepgram client");
         if (!isClosed) {
           setTimeout(startDeepgram, 5000);
         }
@@ -307,6 +342,11 @@ function LiveMeetingRoomContent({
           setVisuals((prev) => {
             if (prev.some((v) => v.id === parsed.data.id)) return prev;
             return [...prev, parsed.data];
+          });
+        } else if (parsed.type === "AI_EVENT_RECEIVED") {
+          setEvents((prev) => {
+            const filtered = parsed.data.filter((e: any) => !prev.some((exist) => exist.id === e.id));
+            return [...prev, ...filtered];
           });
         }
       } catch (err) {
@@ -403,63 +443,49 @@ function LiveMeetingRoomContent({
           return;
         }
 
-        if (video.videoWidth === 0 || video.videoHeight === 0) {
-          console.warn("[LiveMeetingRoom] Video dimensions are 0, skipping capture");
+        const blob = await captureVideoFrameToBlob(video, 0.85);
+        if (!blob) return;
+
+        console.log("[LiveMeetingRoom] Screen share frame captured, uploading...");
+
+        const formData = new FormData();
+        formData.append("meetingId", meetingId);
+        
+        const recentText = transcripts
+          .slice(-10)
+          .map((t) => `${t.speakerName}: ${t.content}`)
+          .join("\n");
+        formData.append("transcripts", recentText);
+        formData.append("file", blob, "screenshot.jpg");
+
+        const response = await fetch("/api/meeting/screenshot", {
+          method: "POST",
+          body: formData,
+        });
+
+        if (!response.ok) {
+          console.error("[LiveMeetingRoom] Failed to upload screenshot:", await response.text());
           return;
         }
 
-        const canvas = document.createElement("canvas");
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) return;
-
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-
-        canvas.toBlob(async (blob) => {
-          if (!blob) return;
-
-          console.log("[LiveMeetingRoom] Screen share frame captured, uploading...");
-
-          const formData = new FormData();
-          formData.append("meetingId", meetingId);
+        const result = await response.json();
+        if (result.success) {
+          console.log("[LiveMeetingRoom] Screenshot uploaded and analyzed successfully:", result);
           
-          const recentText = transcripts
-            .slice(-10)
-            .map((t) => `${t.speakerName}: ${t.content}`)
-            .join("\n");
-          formData.append("transcripts", recentText);
-          formData.append("file", blob, "screenshot.jpg");
-
-          const response = await fetch("/api/meeting/screenshot", {
-            method: "POST",
-            body: formData,
+          // Broadcast to all peers in the room using LiveKit Data Channel!
+          const payload = JSON.stringify({
+            type: "VISUAL_CONTEXT_RECEIVED",
+            data: result.visualContext,
           });
+          const encoder = new TextEncoder();
+          room.localParticipant.publishData(encoder.encode(payload), { reliable: true })
+            .catch((e) => console.error("[LiveMeetingRoom] Failed to broadcast visual context:", e));
 
-          if (!response.ok) {
-            console.error("[LiveMeetingRoom] Failed to upload screenshot:", await response.text());
-            return;
-          }
-
-          const result = await response.json();
-          if (result.success) {
-            console.log("[LiveMeetingRoom] Screenshot uploaded and analyzed successfully:", result);
-            
-            // Broadcast to all peers in the room using LiveKit Data Channel!
-            const payload = JSON.stringify({
-              type: "VISUAL_CONTEXT_RECEIVED",
-              data: result.visualContext,
-            });
-            const encoder = new TextEncoder();
-            room.localParticipant.publishData(encoder.encode(payload), { reliable: true })
-              .catch((e) => console.error("[LiveMeetingRoom] Failed to broadcast visual context:", e));
-
-            setVisuals((prev) => {
-              if (prev.some((v) => v.id === result.visualContext.id)) return prev;
-              return [...prev, result.visualContext];
-            });
-          }
-        }, "image/jpeg", 0.85);
+          setVisuals((prev) => {
+            if (prev.some((v) => v.id === result.visualContext.id)) return prev;
+            return [...prev, result.visualContext];
+          });
+        }
       } catch (err) {
         console.error("[LiveMeetingRoom] Error capturing screen share frame:", err);
       }
@@ -651,10 +677,12 @@ function LiveMeetingRoomContent({
           participants={sidebarParticipants} 
           transcripts={transcripts}
           visuals={visuals}
+          events={events}
           aiStatus={aiStatus}
           setAiStatus={setAiStatus}
           isSimulating={isSimulating}
           onToggleSimulation={handleToggleSimulation}
+          transcriptionError={transcriptionError}
         />
       </div>
 

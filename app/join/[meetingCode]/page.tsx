@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useParams, useRouter } from "next/navigation";
-import { useUser } from "@clerk/nextjs";
+import { useSession } from "next-auth/react";
 import { Video, User, ArrowRight, Sparkles, Loader2, ShieldAlert } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -14,17 +14,18 @@ export default function JoinMeetingPage() {
   const router = useRouter();
   const meetingCode = params.meetingCode as string;
   
-  const { isLoaded, isSignedIn } = useUser();
+  const { data: session, status } = useSession();
+  const isSignedIn = status === "authenticated";
   const [guestName, setGuestName] = React.useState("");
   const [isLoading, setIsLoading] = React.useState(false);
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
 
   // Auto-join if authenticated
   React.useEffect(() => {
-    if (isLoaded && isSignedIn) {
+    if (status !== "loading" && isSignedIn) {
       handleAutoJoin();
     }
-  }, [isLoaded, isSignedIn]);
+  }, [status, isSignedIn]);
 
   const handleAutoJoin = async () => {
     setIsLoading(true);
@@ -67,7 +68,7 @@ export default function JoinMeetingPage() {
     }
   };
 
-  if (!isLoaded || (isSignedIn && isLoading)) {
+  if (status === "loading" || (isSignedIn && isLoading)) {
     return (
       <div className="min-h-screen bg-[#07070a] text-zinc-100 flex flex-col items-center justify-center font-sans">
         <Loader2 className="w-8 h-8 text-indigo-500 animate-spin" />

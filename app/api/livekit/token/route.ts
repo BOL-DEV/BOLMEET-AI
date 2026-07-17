@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@clerk/nextjs/server";
+import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { AccessToken } from "livekit-server-sdk";
 
@@ -24,15 +24,16 @@ export async function POST(req: NextRequest) {
     }
 
     // 2. Resolve authentication session details
-    const { userId } = await auth();
+    const session = await auth();
+    const userId = session?.user?.id ?? null;
     let isAuthorized = false;
     let finalIdentity = "";
     let finalName = "";
 
     if (userId) {
-      // Authenticated User flow
+      // Authenticated User flow — session.user.id IS the db user id
       const dbUser = await prisma.user.findUnique({
-        where: { clerkId: userId },
+        where: { id: userId },
       });
 
       if (dbUser) {

@@ -13,6 +13,7 @@ export interface VisualContextItem {
   topics: string[];
   importantElements?: string[];
   relatedDiscussion?: string;
+  extractedText?: string;
 }
 
 interface VisualContextPanelProps {
@@ -48,7 +49,7 @@ export function VisualContextPanel({ visuals }: VisualContextPanelProps) {
       <div className="flex items-center space-x-2 border-b border-border pb-3 shrink-0">
         <Monitor className="w-4.5 h-4.5 text-primary" />
         <span className="text-3xs font-semibold text-muted-foreground/60 uppercase tracking-widest">
-          Visual Context
+          Visual Insights
         </span>
         {visuals.length > 0 && (
           <span className="inline-flex items-center px-1.5 py-0.5 rounded text-4xs font-medium bg-emerald-950/15 border border-emerald-900/30 text-emerald-400">
@@ -163,6 +164,19 @@ export function VisualContextPanel({ visuals }: VisualContextPanelProps) {
                   </div>
                   <p className="text-xs leading-relaxed text-muted-foreground italic">
                     "{activeVisual.relatedDiscussion}"
+                  </p>
+                </div>
+              )}
+
+              {/* OCR Text */}
+              {activeVisual.extractedText && (
+                <div className="space-y-1.5 border-t border-border/40 pt-3">
+                  <div className="text-3xs font-semibold text-muted-foreground/60 uppercase tracking-widest flex items-center">
+                    <Monitor className="w-3 h-3 mr-1 text-primary" />
+                    Extracted Text (OCR)
+                  </div>
+                  <p className="text-xs font-mono leading-relaxed bg-secondary/35 p-2.5 rounded text-muted-foreground break-words max-h-28 overflow-y-auto">
+                    {activeVisual.extractedText}
                   </p>
                 </div>
               )}

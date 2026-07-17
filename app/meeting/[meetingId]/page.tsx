@@ -2,11 +2,26 @@
 
 import * as React from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { useUser } from "@clerk/nextjs";
+import { useSession } from "next-auth/react";
 import { Loader2, Sparkles, AlertCircle, Play, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { LiveMeetingRoom as LiveKitMeetingRoom } from "@/components/meeting/LiveMeetingRoom";
+import dynamic from "next/dynamic";
+
+const LiveKitMeetingRoom = dynamic(
+  () => import("@/components/meeting/LiveMeetingRoom").then((mod) => mod.LiveMeetingRoom),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex flex-col items-center justify-center p-8 bg-zinc-950 border border-zinc-900 rounded-2xl h-[400px]">
+        <Loader2 className="w-8 h-8 text-primary animate-spin mb-3" />
+        <p className="text-sm text-zinc-400">Initializing LiveKit Media Engine...</p>
+      </div>
+    ),
+  }
+);
+
+import { MeetingReport } from "@/components/reports/MeetingReport";
 import { 
   startMeetingAction, 
   leaveMeetingAction 
@@ -30,7 +45,10 @@ export default function LiveMeetingRoom() {
   const guestName = searchParams.get("guestName") || "";
   const participantId = searchParams.get("participantId") || "";
 
-  const { isLoaded, user, isSignedIn } = useUser();
+  const { data: session, status } = useSession();
+  const user = session?.user;
+  const isSignedIn = status === "authenticated";
+  const isLoaded = status !== "loading";
 
   // Meeting metadata state
   const [meetingState, setMeetingState] = React.useState<{
@@ -67,7 +85,7 @@ export default function LiveMeetingRoom() {
         setMeetingState({
           title: data.title,
           status: data.status,
-          hostId: data.host?.clerkId || data.hostId,
+          hostId: data.host?.id || data.hostId,
         });
 
         // Initialize participants list
@@ -93,11 +111,11 @@ export default function LiveMeetingRoom() {
             isSpeaking: false,
           });
         } else if (isSignedIn && user) {
-          const isUserHost = user.id === data.host?.clerkId;
+          const isUserHost = user.id === data.host?.id;
           if (!isUserHost) {
             initialList.push({
               id: participantId || "member-user",
-              name: user.fullName || "Member User",
+              name: user.name || "Member User",
               role: "MEMBER",
               isMuted: !micActive,
               isVideoOff: !videoActive,
@@ -109,7 +127,7 @@ export default function LiveMeetingRoom() {
         setParticipants(initialList);
 
         // Auto start meeting room if requested by host
-        const isUserHost = user && user.id === data.host?.clerkId;
+        const isUserHost = user && user.id === data.host?.id;
         const shouldAutoStart = searchParams.get("autoStart") === "true";
         if (isUserHost && shouldAutoStart && data.status === "UPCOMING") {
           try {
@@ -117,7 +135,7 @@ export default function LiveMeetingRoom() {
             setMeetingState({
               title: data.title,
               status: updated.status,
-              hostId: data.host?.clerkId || data.hostId,
+              hostId: data.host?.id || data.hostId,
             });
           } catch (autoStartErr) {
             console.error("Auto start meeting failed: ", autoStartErr);
@@ -195,7 +213,7 @@ export default function LiveMeetingRoom() {
   React.useEffect(() => {
     setParticipants(prev => 
       prev.map(p => {
-        const isSelf = p.id === participantId || (isSignedIn && user && p.role === "MEMBER" && p.name === user.fullName);
+        const isSelf = p.id === participantId || (isSignedIn && user && p.role === "MEMBER" && p.name === user.name);
         const isSelfGuest = p.role === "GUEST" && p.name === guestName;
         if (isSelf || isSelfGuest) {
           return {
@@ -286,25 +304,12 @@ export default function LiveMeetingRoom() {
   // 2. COMPLETED VIEW
   if (meetingState.status === "COMPLETED") {
     return (
-      <div className="min-h-screen bg-background text-foreground flex flex-col items-center justify-center p-4 relative font-sans">
-        <Card className="w-full max-w-md bg-card border-border shadow-2xl p-6 text-center space-y-6">
-          <div className="flex flex-col items-center space-y-2">
-            <ShieldAlert className="w-12 h-12 text-muted-foreground/60" />
-            <h1 className="text-xl font-bold text-foreground">Meeting Concluded</h1>
-            <p className="text-xs text-muted-foreground uppercase tracking-widest font-semibold">Room has ended</p>
-          </div>
-
-          <p className="text-xs text-muted-foreground leading-relaxed">
-            The Host has concluded this call session.
-          </p>
-
-          <Button
-            onClick={() => router.push(isSignedIn ? "/dashboard" : "/")}
-            className="w-full bg-primary hover:bg-primary/95 text-primary-foreground font-semibold"
-          >
-            Exit to Workspace
-          </Button>
-        </Card>
+      <div className="min-h-screen bg-background text-foreground flex flex-col items-center justify-center p-4 relative font-sans w-full">
+        <MeetingReport 
+          meetingId={meetingId}
+          meetingTitle={meetingState.title}
+          isSignedIn={isSignedIn}
+        />
       </div>
     );
   }

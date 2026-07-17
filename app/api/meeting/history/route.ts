@@ -25,9 +25,16 @@ export async function GET(req: NextRequest) {
       },
     });
 
+    const memories = await prisma.visualMemory.findMany({
+      where: { meetingId },
+      orderBy: { timestamp: "asc" },
+    });
+
     // 3. Map to client VisualContextItem format
     const visuals = captures.map((cap) => {
       const context = cap.visualContexts[0];
+      const correlatedMemory = memories.find((m) => m.imageUrl === cap.imageUrl);
+
       let details = {
         description: "",
         topics: [] as string[],
@@ -42,15 +49,18 @@ export async function GET(req: NextRequest) {
         details.topics = (context?.topics as string[]) || [];
       }
 
+      // If we have a correlated visual memory, overwrite text fields or use default
       return {
         id: cap.id,
         meetingId: cap.meetingId,
         imageUrl: cap.imageUrl,
         timestamp: cap.timestamp.toISOString(),
-        description: context?.description || details.description,
+        description: correlatedMemory?.description || context?.description || details.description,
         topics: (context?.topics as string[]) || details.topics,
         importantElements: details.importantElements || [],
-        relatedDiscussion: details.relatedDiscussion || "",
+        relatedDiscussion: correlatedMemory?.description 
+          ? `OCR Text: "${correlatedMemory.extractedText.slice(0, 100)}..."`
+          : details.relatedDiscussion || "",
       };
     });
 
@@ -65,6 +75,13 @@ export async function GET(req: NextRequest) {
         createdAt: t.createdAt.toISOString(),
       })),
       visuals,
+      memories: memories.map((m) => ({
+        id: m.id,
+        imageUrl: m.imageUrl,
+        description: m.description,
+        extractedText: m.extractedText,
+        timestamp: m.timestamp.toISOString(),
+      })),
     });
   } catch (err: any) {
     console.error("Failed to load meeting history: ", err);

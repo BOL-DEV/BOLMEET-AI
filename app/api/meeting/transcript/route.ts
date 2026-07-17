@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { processAndSaveTranscript } from "@/services/ai/transcription/processor";
+import { handleNewTranscriptSegment } from "@/services/realtime/transcript-stream";
 
 export async function POST(req: NextRequest) {
   try {
@@ -25,8 +26,17 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Transcript segment was filtered or not saved" }, { status: 400 });
     }
 
+    // Run real-time AI copilot analyzer
+    let newEvents: any[] = [];
+    try {
+      newEvents = await handleNewTranscriptSegment(meetingId, savedRecord);
+    } catch (realtimeErr) {
+      console.error("[API Transcript] Background real-time AI event check failed:", realtimeErr);
+    }
+
     return NextResponse.json({
       success: true,
+      newEvents,
       data: {
         id: savedRecord.id,
         meetingId: savedRecord.meetingId,
@@ -43,3 +53,4 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: err.message || "Failed to persist transcript segment" }, { status: 500 });
   }
 }
+

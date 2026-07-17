@@ -20,6 +20,7 @@ interface TranscriptPanelProps {
   setAiStatus: (status: "idle" | "listening" | "processing" | "completed") => void;
   isSimulating: boolean;
   onToggleSimulation: () => void;
+  transcriptionError?: string | null;
 }
 
 export function TranscriptPanel({
@@ -28,6 +29,7 @@ export function TranscriptPanel({
   setAiStatus,
   isSimulating,
   onToggleSimulation,
+  transcriptionError = null,
 }: TranscriptPanelProps) {
   const [searchQuery, setSearchQuery] = React.useState("");
   const scrollContainerRef = React.useRef<HTMLDivElement>(null);
@@ -122,6 +124,22 @@ export function TranscriptPanel({
       <div className="text-[10px] text-muted-foreground/75 leading-relaxed bg-secondary/35 border border-border/40 p-2 rounded-lg mt-2.5 shrink-0">
         {indicator.desc}
       </div>
+
+      {/* Deepgram Error Banner */}
+      {transcriptionError && !isSimulating && (
+        <div className="mt-2.5 p-3 rounded-lg border border-red-500/20 bg-red-500/10 text-red-200 text-3xs leading-relaxed shrink-0">
+          <div className="font-bold flex items-center space-x-1.5 text-red-400 mb-1">
+            <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
+            <span>Deepgram API Key Issue</span>
+          </div>
+          <p className="text-[10px] text-red-300/90 leading-normal font-medium">
+            {transcriptionError}
+          </p>
+          <div className="mt-2 flex items-center justify-between border-t border-red-500/10 pt-2 text-[9px] text-red-400/80">
+            <span>Toggle <strong>Simulate Audio</strong> below to test.</span>
+          </div>
+        </div>
+      )}
 
       {/* 2. Search & Filter Bar */}
       <div className="relative mt-3 shrink-0">

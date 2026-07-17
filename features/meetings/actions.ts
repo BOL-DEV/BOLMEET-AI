@@ -1,9 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { auth, currentUser } from "@clerk/nextjs/server";
+import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { ParticipantRole, MeetingStatus, MeetingEventType } from "@prisma/client";
+import { generateAndSaveReport } from "@/services/ai/agents/report-agent";
 
 // Alphanumeric code generator (e.g. 8XK29P)
 async function generateUniqueMeetingCode(): Promise<string> {
@@ -29,27 +30,20 @@ async function generateUniqueMeetingCode(): Promise<string> {
   return code;
 }
 
-// Syncs Clerk user session to Prisma database User record
-async function getOrCreateDbUser() {
+/**
+ * Gets the current session user's db record.
+ * Returns null if not authenticated.
+ */
+async function getSessionUser() {
   try {
-    const user = await currentUser();
-    if (!user) return null;
-    const email = user.emailAddresses[0]?.emailAddress || "";
-    const name = `${user.firstName || ""} ${user.lastName || ""}`.trim() || "Workspace User";
-    const avatar = user.imageUrl || "";
+    const session = await auth();
+    if (!session?.user?.id) return null;
 
-    return await prisma.user.upsert({
-      where: { clerkId: user.id },
-      update: { name, email, avatar },
-      create: {
-        clerkId: user.id,
-        email,
-        name,
-        avatar,
-      },
+    return await prisma.user.findUnique({
+      where: { id: session.user.id },
     });
   } catch (error) {
-    console.error("Clerk currentUser retrieval failed:", error);
+    console.error("getSessionUser failed:", error);
     return null;
   }
 }
@@ -62,7 +56,7 @@ export async function createMeetingAction(
   description?: string,
   allowGuests = true
 ) {
-  const dbUser = await getOrCreateDbUser();
+  const dbUser = await getSessionUser();
   if (!dbUser) {
     throw new Error("Unauthorized: Please sign in to create a meeting.");
   }
@@ -106,7 +100,7 @@ export async function joinMeetingAction(meetingCode: string, guestName?: string)
     return { success: false, error: "This meeting has already completed." };
   }
 
-  const dbUser = await getOrCreateDbUser();
+  const dbUser = await getSessionUser();
 
   // Access check for guests
   if (!dbUser) {
@@ -171,7 +165,7 @@ export async function joinMeetingAction(meetingCode: string, guestName?: string)
  * Starts a meeting (Host only)
  */
 export async function startMeetingAction(meetingId: string) {
-  const dbUser = await getOrCreateDbUser();
+  const dbUser = await getSessionUser();
   if (!dbUser) {
     throw new Error("Unauthorized: Please sign in to start a meeting.");
   }
@@ -262,6 +256,11 @@ export async function leaveMeetingAction(participantId: string) {
         metadata: { details: "Meeting room ended because the Host left the session." },
       },
     });
+
+    // Trigger report generation in background without blocking host exit
+    generateAndSaveReport(participant.meetingId).catch((err) => {
+      console.error(`[Background Report Generation] Failed for meeting ${participant.meetingId}:`, err);
+    });
   }
 
   revalidatePath("/dashboard");
@@ -269,7 +268,7 @@ export async function leaveMeetingAction(participantId: string) {
 }
 
 /**
- * Records a real-time meeting event from client side (e.g. SCREEN_STARTED, SCREEN_STOPPED, PARTICIPANT_JOINED, PARTICIPANT_LEFT).
+ * Records a real-time meeting event from client side.
  */
 export async function recordMeetingEventAction(
   meetingId: string,

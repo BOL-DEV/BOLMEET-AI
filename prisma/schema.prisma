@@ -26,6 +26,10 @@ enum MeetingEventType {
   SCREEN_STOPPED
   MEETING_STARTED
   MEETING_ENDED
+  DECISION_DETECTED
+  TASK_DETECTED
+  IMPORTANT_POINT
+  QUESTION
 }
 
 enum MeetingStatus {
@@ -34,28 +38,82 @@ enum MeetingStatus {
   COMPLETED
 }
 
+// ============================================================
+// AUTH.JS COMPATIBLE MODELS
+// ============================================================
+
 model User {
-  id           String        @id @default(uuid())
-  clerkId      String        @unique
-  name         String?
-  email        String        @unique
-  avatar       String?
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
-  memberships  Membership[]
-  meetings     Meeting[]     @relation("HostMeetings")
-  participants Participant[]
-  tasks        Task[]        @relation("TaskAssignee")
+  id            String    @id @default(uuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  image         String?
+  password      String?   // null for OAuth-only users
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Relations
+  accounts      Account[]
+  sessions      Session[]
+  memberships   Membership[]
+  meetings      Meeting[]      @relation("HostMeetings")
+  participants  Participant[]
+  conversations ChatConversation[]
+  invitesSent   OrganizationInvite[] @relation("InvitedBy")
+  notifications Notification[]
 }
+
+model Account {
+  id                String  @id @default(uuid())
+  userId            String
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(uuid())
+  sessionToken String   @unique
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expires      DateTime
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// ============================================================
+// ORGANIZATION MODELS
+// ============================================================
 
 model Organization {
   id          String       @id @default(uuid())
   name        String
   slug        String       @unique
-  ownerId     String // ID of the User who owns it
+  ownerId     String
   createdAt   DateTime     @default(now())
-  memberships Membership[]
-  meetings    Meeting[]
+
+  memberships  Membership[]
+  meetings     Meeting[]
+  integrations Integration[]
+  memories     MeetingMemory[]
+  conversations ChatConversation[]
+  invites      OrganizationInvite[]
 }
 
 model Membership {
@@ -69,6 +127,27 @@ model Membership {
   @@unique([userId, organizationId])
 }
 
+model OrganizationInvite {
+  id             String       @id @default(uuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  email          String
+  role           Role         @default(MEMBER)
+  token          String       @unique @default(uuid())
+  expiresAt      DateTime
+  acceptedAt     DateTime?
+  invitedById    String
+  invitedBy      User         @relation("InvitedBy", fields: [invitedById], references: [id], onDelete: Cascade)
+  createdAt      DateTime     @default(now())
+
+  @@index([token])
+  @@index([organizationId])
+}
+
+// ============================================================
+// MEETING MODELS
+// ============================================================
+
 model Meeting {
   id             String        @id @default(uuid())
   organizationId String?
@@ -77,23 +156,25 @@ model Meeting {
   host           User          @relation("HostMeetings", fields: [hostId], references: [id])
   title          String
   description    String?
-  meetingCode    String        @unique // Unique code for joining
+  meetingCode    String        @unique
   status         MeetingStatus @default(UPCOMING)
-  allowGuests    Boolean       @default(true) // guest access control flag
+  allowGuests    Boolean       @default(true)
   startedAt      DateTime?
   endedAt        DateTime?
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
 
-  participants Participant[]
-  transcripts  Transcript[]
-  decisions    Decision[]
-  tasks        Task[]
-  reports      MeetingReport[]
-  memories     MeetingMemory[]
-  events       MeetingEvent[]
+  participants   Participant[]
+  transcripts    Transcript[]
+  decisions      Decision[]
+  tasks          Task[]
+  reports        MeetingReport[]
+  memories       MeetingMemory[]
+  events         MeetingEvent[]
   screenCaptures ScreenCapture[]
   visualContexts VisualContext[]
+  visualMemories VisualMemory[]
+  followUps      MeetingFollowUp[]
 }
 
 model Participant {
@@ -120,52 +201,75 @@ model Transcript {
   createdAt   DateTime @default(now())
 }
 
+enum DecisionStatus {
+  ACTIVE
+  REVERSED
+  SUPERSEDED
+}
+
 model Decision {
-  id          String  @id @default(uuid())
+  id          String         @id @default(uuid())
   meetingId   String
-  meeting     Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
-  title       String
-  description String  @db.Text
+  meeting     Meeting        @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  content     String         @db.Text
+  context     String         @db.Text
+  madeBy      Json
+  timestamp   String
+  confidence  Float
+  status      DecisionStatus @default(ACTIVE)
+  createdAt   DateTime       @default(now())
 }
 
 model Task {
-  id             String  @id @default(uuid())
-  meetingId      String
-  meeting        Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
-  assignedUserId String?
-  assignedUser   User?   @relation("TaskAssignee", fields: [assignedUserId], references: [id], onDelete: SetNull)
-  title          String
-  description    String? @db.Text
-  status         String  @default("TODO") // "TODO", "IN_PROGRESS", "DONE"
+  id          String   @id @default(uuid())
+  meetingId   String
+  meeting     Meeting  @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  title       String
+  description String?  @db.Text
+  assignedTo  String?
+  deadline    String?
+  status      String   @default("TODO")
+  confidence  Float
+  createdAt   DateTime @default(now())
+  activities  TaskActivity[]
 }
 
 model MeetingReport {
-  id        String  @id @default(uuid())
-  meetingId String  @unique
-  meeting   Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
-  summary   String  @db.Text
+  id             String   @id @default(uuid())
+  meetingId      String   @unique
+  meeting        Meeting  @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  summary        String   @db.Text
+  topics         Json
+  keyPoints      Json
+  visualInsights Json
+  createdAt      DateTime @default(now())
 }
 
 model MeetingMemory {
-  id        String  @id @default(uuid())
-  meetingId String
-  meeting   Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
-  text      String  @db.Text
+  id             String   @id @default(uuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  meetingId      String?
+  meeting        Meeting? @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  content        String   @db.Text
+  embedding      Unsupported("vector(768)")?
+  sourceType     String
+  metadata       Json
+  createdAt      DateTime @default(now())
 
-  // Future pgvector embedding integration configuration placeholder.
-  // Unsupported("vector(768)") is prepared here and can be uncommented once pgvector is enabled.
-  // embedding Unsupported("vector(768)")?
-
-  createdAt DateTime @default(now())
+  @@index([organizationId])
+  @@index([meetingId])
 }
 
 model MeetingEvent {
-  id        String           @id @default(uuid())
-  meetingId String
-  meeting   Meeting          @relation(fields: [meetingId], references: [id], onDelete: Cascade)
-  type      MeetingEventType @default(PARTICIPANT_JOINED)
-  metadata  Json?
-  createdAt DateTime         @default(now())
+  id         String           @id @default(uuid())
+  meetingId  String
+  meeting    Meeting          @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  type       MeetingEventType @default(PARTICIPANT_JOINED)
+  content    String?          @db.Text
+  confidence Float?
+  metadata   Json?
+  createdAt  DateTime         @default(now())
 }
 
 model ScreenCapture {
@@ -186,4 +290,82 @@ model VisualContext {
   screenCapture   ScreenCapture @relation(fields: [screenCaptureId], references: [id], onDelete: Cascade)
   description     String        @db.Text
   topics          Json
+}
+
+model VisualMemory {
+  id            String   @id @default(uuid())
+  meetingId     String
+  meeting       Meeting  @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  imageUrl      String
+  description   String   @db.Text
+  extractedText String   @db.Text
+  timestamp     DateTime @default(now())
+  createdAt     DateTime @default(now())
+}
+
+model MeetingFollowUp {
+  id             String   @id @default(uuid())
+  meetingId      String   @unique
+  meeting        Meeting  @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  emailContent   String   @db.Text
+  slackContent   String   @db.Text
+  internalUpdate String   @db.Text
+  createdAt      DateTime @default(now())
+}
+
+model Integration {
+  id             String       @id @default(uuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  type           String
+  status         String
+  configuration  Json
+  createdAt      DateTime     @default(now())
+}
+
+model TaskActivity {
+  id        String   @id @default(uuid())
+  taskId    String
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  action    String
+  createdAt DateTime @default(now())
+}
+
+model ChatConversation {
+  id             String        @id @default(uuid())
+  organizationId String
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title          String
+  createdAt      DateTime      @default(now())
+  messages       ChatMessage[]
+
+  @@index([organizationId])
+  @@index([userId])
+}
+
+model ChatMessage {
+  id             String           @id @default(uuid())
+  conversationId String
+  conversation   ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  role           String
+  content        String           @db.Text
+  sources        Json?
+  createdAt      DateTime         @default(now())
+
+  @@index([conversationId])
+}
+
+model Notification {
+  id             String   @id @default(uuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title          String
+  message        String   @db.Text
+  type           String   // "INFO" | "SUCCESS" | "WARNING" | "AI_STATUS"
+  read           Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  @@index([userId])
 }

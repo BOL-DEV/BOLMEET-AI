@@ -2,15 +2,20 @@
 
 import * as React from "react";
 import NextLink from "next/link";
-import { usePathname } from "next/navigation";
-import { UserButton } from "@clerk/nextjs";
-import { 
-  LayoutDashboard, 
-  Settings, 
+import { usePathname, useRouter } from "next/navigation";
+import { useSession, signOut } from "next-auth/react";
+import {
+  LayoutDashboard,
+  Settings,
   Menu,
-  X
+  X,
+  Brain,
+  LogOut,
+  ChevronDown,
+  User,
 } from "lucide-react";
 import { OrgSwitcherPlaceholder } from "@/components/ui/org-switcher-placeholder";
+import { NotificationBell } from "@/components/ui/NotificationBell";
 import { cn } from "@/lib/utils";
 
 interface SidebarLink {
@@ -21,8 +26,83 @@ interface SidebarLink {
 
 const sidebarLinks: SidebarLink[] = [
   { label: "Overview", href: "/dashboard", icon: LayoutDashboard },
+  { label: "AI Chat", href: "/dashboard/chat", icon: Brain },
   { label: "Settings", href: "/dashboard/settings", icon: Settings },
 ];
+
+function UserDropdown() {
+  const { data: session } = useSession();
+  const router = useRouter();
+  const [isOpen, setIsOpen] = React.useState(false);
+  const dropdownRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+        setIsOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const handleSignOut = async () => {
+    await signOut({ redirect: false });
+    router.push("/login");
+  };
+
+  const name = session?.user?.name || "User";
+  const email = session?.user?.email || "";
+  const image = session?.user?.image;
+  const initials = name.split(" ").map((n) => n[0]).join("").substring(0, 2).toUpperCase();
+
+  return (
+    <div className="relative" ref={dropdownRef}>
+      <button
+        id="user-menu-btn"
+        onClick={() => setIsOpen(!isOpen)}
+        className="flex items-center space-x-2 w-full overflow-hidden group"
+      >
+        <div className="shrink-0">
+          {image ? (
+            <img src={image} alt={name} className="w-8 h-8 rounded-full object-cover" />
+          ) : (
+            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-emerald-600 to-green-700 flex items-center justify-center text-white text-xs font-bold">
+              {initials}
+            </div>
+          )}
+        </div>
+        <div className="flex-1 truncate text-left">
+          <div className="text-xs font-medium text-foreground/95 truncate">{name}</div>
+          <div className="text-3xs text-muted-foreground/60 truncate">{email}</div>
+        </div>
+        <ChevronDown className={cn("w-4 h-4 text-muted-foreground shrink-0 transition-transform", isOpen && "rotate-180")} />
+      </button>
+
+      {isOpen && (
+        <div className="absolute bottom-full left-0 right-0 mb-2 z-50 overflow-hidden rounded-xl border border-border/80 bg-zinc-950 p-1 shadow-xl animate-in fade-in slide-in-from-bottom-1 duration-100">
+          <div className="px-3 py-2 border-b border-border/40 mb-1">
+            <div className="text-xs font-semibold text-foreground/90 truncate">{name}</div>
+            <div className="text-3xs text-muted-foreground/60 truncate">{email}</div>
+          </div>
+          <button
+            onClick={() => { setIsOpen(false); router.push("/dashboard/settings"); }}
+            className="flex items-center w-full px-3 py-2 text-xs text-zinc-400 rounded-lg hover:bg-secondary/70 transition-colors text-left gap-2"
+          >
+            <User className="w-3.5 h-3.5" /> Profile & Settings
+          </button>
+          <button
+            id="sign-out-btn"
+            onClick={handleSignOut}
+            className="flex items-center w-full px-3 py-2 text-xs text-rose-400 hover:text-rose-300 rounded-lg hover:bg-rose-950/30 transition-colors text-left gap-2"
+          >
+            <LogOut className="w-3.5 h-3.5" /> Sign Out
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function DashboardLayout({
   children,
@@ -36,7 +116,7 @@ export default function DashboardLayout({
     <div className="min-h-screen bg-background text-foreground flex font-sans">
       {/* Mobile sidebar backdrop */}
       {isSidebarOpen && (
-        <div 
+        <div
           className="fixed inset-0 z-30 bg-black/60 md:hidden"
           onClick={() => setIsSidebarOpen(false)}
         />
@@ -56,7 +136,7 @@ export default function DashboardLayout({
               BOLMEET <span className="text-primary font-extrabold text-[10px]">WORKSPACE</span>
             </span>
           </div>
-          <button 
+          <button
             onClick={() => setIsSidebarOpen(false)}
             className="p-1 rounded hover:bg-secondary md:hidden"
           >
@@ -81,8 +161,8 @@ export default function DashboardLayout({
                 onClick={() => setIsSidebarOpen(false)}
                 className={cn(
                   "flex items-center px-3 py-2 text-sm font-medium rounded-lg transition-colors group",
-                  isActive 
-                    ? "bg-primary/10 text-primary border border-primary/20" 
+                  isActive
+                    ? "bg-primary/10 text-primary border border-primary/20"
                     : "text-muted-foreground hover:text-foreground hover:bg-secondary/60 border border-transparent"
                 )}
               >
@@ -94,19 +174,8 @@ export default function DashboardLayout({
         </nav>
 
         {/* Sidebar Footer / User Profile widget */}
-        <div className="p-4 border-t border-border flex items-center justify-between">
-          <div className="flex items-center space-x-3 overflow-hidden">
-            <div className="w-8 h-8 rounded-full bg-secondary flex items-center justify-center text-xs font-semibold text-muted-foreground">
-              U
-            </div>
-            <div className="truncate text-left">
-              <div className="text-xs font-medium text-foreground/95 truncate">Default User</div>
-              <div className="text-3xs text-muted-foreground/60 truncate">user@bolmeet.ai</div>
-            </div>
-          </div>
-          <div className="shrink-0 flex items-center">
-            <UserButton />
-          </div>
+        <div className="p-4 border-t border-border">
+          <UserDropdown />
         </div>
       </aside>
 
@@ -126,6 +195,9 @@ export default function DashboardLayout({
               <span>/</span>
               <span className="text-foreground/80 font-medium">Dashboard</span>
             </div>
+          </div>
+          <div className="flex items-center space-x-4">
+            <NotificationBell />
           </div>
         </header>
 

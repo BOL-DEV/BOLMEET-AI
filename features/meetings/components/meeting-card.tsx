@@ -1,11 +1,12 @@
 import * as React from "react";
 import NextLink from "next/link";
-import { Video, Calendar, Users, ArrowUpRight, CheckCircle2 } from "lucide-react";
+import { Video, Calendar, Users, ArrowUpRight, CheckCircle2, FileText } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 interface MeetingCardProps {
+  id: string;
   title: string;
   meetingCode: string;
   status: "UPCOMING" | "ACTIVE" | "COMPLETED";
@@ -15,6 +16,7 @@ interface MeetingCardProps {
 }
 
 export function MeetingCard({
+  id,
   title,
   meetingCode,
   status,
@@ -78,10 +80,16 @@ export function MeetingCard({
 
       <div className="flex items-center space-x-3">
         {status === "COMPLETED" ? (
-          <div className="flex items-center text-muted-foreground/60 text-xs font-semibold px-3 py-1">
-            <CheckCircle2 className="w-4 h-4 mr-1.5 text-muted-foreground/50" />
-            Concluded
-          </div>
+          <NextLink href={`/meeting/${id}`}>
+            <Button
+              variant="outline"
+              size="sm"
+              className="border-border hover:bg-secondary text-foreground/80 flex items-center space-x-1.5"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              <span>View Report</span>
+            </Button>
+          </NextLink>
         ) : (
           <Button
             variant={status === "ACTIVE" || showStartBtn ? "default" : "outline"}

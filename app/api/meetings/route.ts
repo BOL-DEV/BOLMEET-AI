@@ -1,22 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { auth } from "@/auth";
 
 /**
- * Endpoint for fetching specific meeting room details
- * GET /api/meetings?id=[meetingId] or GET /api/meetings?code=[meetingCode]
+ * Endpoint for fetching meeting logs or listing meetings with organization scoping and pagination.
+ * GET /api/meetings?id=[meetingId]
+ * GET /api/meetings?code=[meetingCode]
+ * GET /api/meetings?organizationId=[orgId]&limit=[10]&page=[1]
  */
 export async function GET(req: NextRequest) {
-  const { searchParams } = new URL(req.url);
-  const id = searchParams.get("id");
-  const code = searchParams.get("code");
-
   try {
+    const session = await auth();
+    const { searchParams } = new URL(req.url);
+    const id = searchParams.get("id");
+    const code = searchParams.get("code");
+
+    // 1. Single meeting detail retrieval (public if allowGuests, otherwise checked)
     if (id) {
       const meeting = await prisma.meeting.findUnique({
         where: { id },
-        include: {
-          host: true,
-        },
+        include: { host: { select: { id: true, name: true, email: true, image: true } } },
       });
 
       if (!meeting) {
@@ -29,9 +32,7 @@ export async function GET(req: NextRequest) {
     if (code) {
       const meeting = await prisma.meeting.findUnique({
         where: { meetingCode: code },
-        include: {
-          host: true,
-        },
+        include: { host: { select: { id: true, name: true, email: true, image: true } } },
       });
 
       if (!meeting) {
@@ -41,16 +42,68 @@ export async function GET(req: NextRequest) {
       return NextResponse.json(meeting);
     }
 
-    // List meetings if no params (standard listing, optional prep)
-    const meetings = await prisma.meeting.findMany({
-      include: {
-        host: true,
+    // 2. Paginated listing of meetings for a workspace (Requires session validation)
+    if (!session?.user?.id) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const userId = session.user.id;
+    const orgIdParam = searchParams.get("organizationId");
+    
+    // Resolve organization
+    let organizationId = orgIdParam;
+    if (!organizationId || organizationId === "null" || organizationId === "undefined") {
+      const defaultOrg = await prisma.membership.findFirst({
+        where: { userId },
+        select: { organizationId: true },
+      });
+      organizationId = defaultOrg?.organizationId || null;
+    }
+
+    if (!organizationId) {
+      return NextResponse.json({ meetings: [], totalCount: 0, totalPages: 0, page: 1 });
+    }
+
+    // Verify user membership in this organization
+    const membership = await prisma.membership.findUnique({
+      where: {
+        userId_organizationId: { userId, organizationId },
       },
-      orderBy: { createdAt: "desc" },
     });
-    return NextResponse.json(meetings);
-  } catch (err) {
-    console.error(err);
+
+    if (!membership) {
+      return NextResponse.json({ error: "Forbidden: Not a member of this workspace" }, { status: 403 });
+    }
+
+    // Parse pagination variables
+    const limit = Math.max(1, Math.min(100, Number(searchParams.get("limit") || "10")));
+    const page = Math.max(1, Number(searchParams.get("page") || "1"));
+    const skip = (page - 1) * limit;
+
+    const [meetings, totalCount] = await Promise.all([
+      prisma.meeting.findMany({
+        where: { organizationId },
+        include: { host: { select: { id: true, name: true, email: true, image: true } } },
+        orderBy: { createdAt: "desc" },
+        skip,
+        take: limit,
+      }),
+      prisma.meeting.count({
+        where: { organizationId },
+      }),
+    ]);
+
+    const totalPages = Math.ceil(totalCount / limit);
+
+    return NextResponse.json({
+      meetings,
+      totalCount,
+      totalPages,
+      page,
+      limit,
+    });
+  } catch (err: any) {
+    console.error("[GET /api/meetings] Failed to load meetings list:", err);
     return NextResponse.json({ error: "Database query error" }, { status: 500 });
   }
 }
