@@ -54,7 +54,8 @@ async function getSessionUser() {
 export async function createMeetingAction(
   title: string,
   description?: string,
-  allowGuests = true
+  allowGuests = true,
+  organizationId?: string
 ) {
   const dbUser = await getSessionUser();
   if (!dbUser) {
@@ -63,6 +64,15 @@ export async function createMeetingAction(
 
   const meetingCode = await generateUniqueMeetingCode();
 
+  let resolvedOrgId = organizationId;
+  if (!resolvedOrgId) {
+    const firstOrg = await prisma.membership.findFirst({
+      where: { userId: dbUser.id },
+      select: { organizationId: true },
+    });
+    resolvedOrgId = firstOrg?.organizationId || undefined;
+  }
+
   const meeting = await prisma.meeting.create({
     data: {
       title,
@@ -70,6 +80,7 @@ export async function createMeetingAction(
       meetingCode,
       allowGuests,
       hostId: dbUser.id,
+      organizationId: resolvedOrgId || null,
       status: MeetingStatus.UPCOMING,
     },
   });

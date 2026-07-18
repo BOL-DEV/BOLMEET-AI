@@ -122,13 +122,19 @@ export default function DashboardPage() {
       const orgsRes = await fetch("/api/organizations");
       if (orgsRes.ok) {
         const orgsData = await orgsRes.json();
-        if (orgsData.organizations?.length > 0) {
-          const firstOrg = orgsData.organizations[0];
-          setActiveOrgName(firstOrg.name);
-          setWorkspaceMembersCount(firstOrg._count?.memberships || 1);
+        const orgsList = orgsData.organizations || [];
+        if (orgsList.length > 0) {
+          const savedId = localStorage.getItem("bolmeet_active_org_id");
+          const activeOrg = orgsList.find((o: any) => o.id === savedId) || orgsList[0];
+          
+          // Re-sync localStorage in case it wasn't set or was stale
+          localStorage.setItem("bolmeet_active_org_id", activeOrg.id);
+
+          setActiveOrgName(activeOrg.name);
+          setWorkspaceMembersCount(activeOrg._count?.memberships || 1);
 
           // Fetch Slack integration status
-          const slackRes = await fetch(`/api/integrations?organizationId=${firstOrg.id}`);
+          const slackRes = await fetch(`/api/integrations?organizationId=${activeOrg.id}`);
           if (slackRes.ok) {
             const slackData = await slackRes.json();
             setSlackConnected(!!slackData.integration?.status);
@@ -145,7 +151,8 @@ export default function DashboardPage() {
   const fetchMeetings = async (page: number) => {
     setIsMeetingsLoading(true);
     try {
-      const res = await fetch(`/api/meetings?limit=${limit}&page=${page}`);
+      const savedOrgId = localStorage.getItem("bolmeet_active_org_id") || "";
+      const res = await fetch(`/api/meetings?limit=${limit}&page=${page}&organizationId=${savedOrgId}`);
       if (res.ok) {
         const data = await res.json();
         const mapped = (data.meetings || []).map((m: any) => ({
@@ -173,7 +180,8 @@ export default function DashboardPage() {
 
     setIsMeetingsLoading(true);
     try {
-      const meeting = await createMeetingAction(newTitle.trim(), newDesc.trim(), allowGuests);
+      const savedOrgId = localStorage.getItem("bolmeet_active_org_id") || undefined;
+      const meeting = await createMeetingAction(newTitle.trim(), newDesc.trim(), allowGuests, savedOrgId);
       
       // Update local view list and refresh current page
       fetchMeetings(currentPage);

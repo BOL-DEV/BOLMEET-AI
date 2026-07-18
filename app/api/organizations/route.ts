@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
-import { MeetingStatus, ParticipantRole, MeetingEventType } from "@prisma/client";
+import { MeetingStatus, ParticipantRole } from "@prisma/client";
 
 const createOrgSchema = z.object({
   name: z.string().min(2, "Organization name must be at least 2 characters"),
@@ -82,7 +82,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Create org + admin membership in a transaction
+    // Create core organization and membership inside transaction (must be lightweight to avoid timeout)
     const org = await prisma.$transaction(async (tx) => {
       const organization = await tx.organization.create({
         data: {
@@ -100,11 +100,33 @@ export async function POST(req: NextRequest) {
         },
       });
 
-      // Populate demo data if requested
-      if (populateDemo) {
-        const demoMeeting = await tx.meeting.create({
+      return organization;
+    }, {
+      timeout: 10000, // 10s timeout
+    });
+
+    // Migrate any legacy meetings created by the user before they had a workspace
+    try {
+      const migrated = await prisma.meeting.updateMany({
+        where: {
+          hostId: userId,
+          organizationId: null,
+        },
+        data: {
+          organizationId: org.id,
+        },
+      });
+      console.log(`[Onboarding] Successfully migrated ${migrated.count} legacy meetings to organization: ${org.id}`);
+    } catch (migErr) {
+      console.error("[Onboarding] Non-fatal error migrating legacy meetings:", migErr);
+    }
+
+    // Populate demo data (done outside the main transaction to avoid timing out Supabase pooler connections)
+    if (populateDemo) {
+      try {
+        const demoMeeting = await prisma.meeting.create({
           data: {
-            organizationId: organization.id,
+            organizationId: org.id,
             hostId: userId,
             title: "Q3 Launch Strategy Sync (Demo)",
             description: "Reviewing marketing launch checklists, pricing updates, and LiveKit streaming optimization.",
@@ -117,7 +139,7 @@ export async function POST(req: NextRequest) {
         });
 
         // Add Host as participant
-        await tx.participant.create({
+        await prisma.participant.create({
           data: {
             meetingId: demoMeeting.id,
             userId,
@@ -128,8 +150,8 @@ export async function POST(req: NextRequest) {
           },
         });
 
-        // Add simulated participants
-        await tx.participant.create({
+        // Add simulated participant
+        await prisma.participant.create({
           data: {
             meetingId: demoMeeting.id,
             guestName: "Sarah Jenkins",
@@ -148,7 +170,7 @@ export async function POST(req: NextRequest) {
         ];
 
         for (const t of transcripts) {
-          await tx.transcript.create({
+          await prisma.transcript.create({
             data: {
               meetingId: demoMeeting.id,
               speakerName: t.speakerName,
@@ -161,7 +183,7 @@ export async function POST(req: NextRequest) {
         }
 
         // Mock Decisions
-        await tx.decision.create({
+        await prisma.decision.create({
           data: {
             meetingId: demoMeeting.id,
             content: "Approved the new green glassmorphic design theme for BOLMEET V1.",
@@ -172,7 +194,7 @@ export async function POST(req: NextRequest) {
           },
         });
 
-        await tx.decision.create({
+        await prisma.decision.create({
           data: {
             meetingId: demoMeeting.id,
             content: "Transition client billing model from per-minute credits to flat SaaS workspace tier subscriptions.",
@@ -184,7 +206,7 @@ export async function POST(req: NextRequest) {
         });
 
         // Mock Tasks
-        await tx.task.create({
+        await prisma.task.create({
           data: {
             meetingId: demoMeeting.id,
             title: "Configure React Query caching staleTime to 5 minutes",
@@ -196,7 +218,7 @@ export async function POST(req: NextRequest) {
           },
         });
 
-        await tx.task.create({
+        await prisma.task.create({
           data: {
             meetingId: demoMeeting.id,
             title: "Draft documentation for Slack integrations Webhook configs",
@@ -209,7 +231,7 @@ export async function POST(req: NextRequest) {
         });
 
         // Mock AI Report
-        await tx.meetingReport.create({
+        await prisma.meetingReport.create({
           data: {
             meetingId: demoMeeting.id,
             summary: "The team validated layout adjustments and approved the flat monthly subscription SaaS pricing restructure. Bruce will optimize client side React Query config while Sarah documents the Slack notification webhooks.",
@@ -227,7 +249,7 @@ export async function POST(req: NextRequest) {
         });
 
         // Welcome Notification
-        await tx.notification.create({
+        await prisma.notification.create({
           data: {
             userId,
             title: "Demo Data Generated",
@@ -235,14 +257,15 @@ export async function POST(req: NextRequest) {
             type: "SUCCESS",
           },
         });
+      } catch (demoError: any) {
+        // Log errors, but do not fail the overall workspace creation
+        console.error("[POST /api/organizations] Failed to populate demo data (non-fatal):", demoError);
       }
-
-      return organization;
-    });
+    }
 
     return NextResponse.json({ success: true, organization: org }, { status: 201 });
   } catch (err: any) {
     console.error("[POST /api/organizations] Error:", err);
-    return NextResponse.json({ error: "Failed to create organization." }, { status: 500 });
+    return NextResponse.json({ error: err.message || "Failed to create organization." }, { status: 500 });
   }
 }

@@ -37,7 +37,11 @@ export async function POST(req: NextRequest) {
       create: { identifier: email, token, expires },
     });
 
-    await sendPasswordResetEmail({ to: email, token });
+    try {
+      await sendPasswordResetEmail({ to: email, token });
+    } catch (emailErr) {
+      console.error("[Forgot Password API] Failed to send password reset email (non-fatal):", emailErr);
+    }
 
     return NextResponse.json({ success: true });
   } catch (err: any) {

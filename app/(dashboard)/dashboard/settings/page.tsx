@@ -124,6 +124,25 @@ export default function SettingsPage() {
     setTimeout(() => setIsCopied(false), 2000);
   };
 
+  const handleCancelInvite = async (inviteId: string) => {
+    if (!orgId) return;
+    if (!confirm("Are you sure you want to cancel this invitation?")) return;
+    try {
+      const res = await fetch(`/api/organizations/${orgId}/invite?id=${inviteId}`, {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        setInvites((prev) => prev.filter((i) => i.id !== inviteId));
+      } else {
+        const data = await res.json();
+        alert(data.error || "Failed to cancel invitation.");
+      }
+    } catch (err) {
+      console.error("[Settings] Cancel invite failed:", err);
+      alert("Failed to cancel invitation.");
+    }
+  };
+
   const handleRemoveMember = async (userId: string) => {
     if (!orgId) return;
     if (!confirm("Remove this member from the workspace?")) return;
@@ -266,9 +285,18 @@ export default function SettingsPage() {
                         {inv.role} · expires {new Date(inv.expiresAt).toLocaleDateString()}
                       </div>
                     </div>
-                    <span className="px-1.5 py-0.5 rounded text-3xs bg-amber-500/10 border border-amber-500/20 text-amber-400 font-semibold">
-                      PENDING
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="px-1.5 py-0.5 rounded text-3xs bg-amber-500/10 border border-amber-500/20 text-amber-400 font-semibold">
+                        PENDING
+                      </span>
+                      <button
+                        onClick={() => handleCancelInvite(inv.id)}
+                        className="p-1 rounded text-zinc-700 hover:text-rose-400 hover:bg-rose-950/30 transition-all shrink-0"
+                        title="Cancel invitation"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>

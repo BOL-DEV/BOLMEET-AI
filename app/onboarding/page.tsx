@@ -95,25 +95,31 @@ export default function OnboardingPage() {
     }
   };
 
-  const handleSendInvite = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSendInvite = async (e: React.FormEvent, skipEmail = false) => {
+    if (e) e.preventDefault();
     if (!createdOrgId) return;
     setIsSendingInvite(true);
     setError(null);
     try {
-      const res = await fetch(`/api/organizations/${createdOrgId}/invite`, {
+      const res = await fetch(`/api/organizations/${createdOrgId}/invite?skipEmail=${skipEmail}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: inviteEmail, role: inviteRole }),
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Failed to send invite.");
+        setError(data.error || "Failed to generate invite.");
         return;
       }
       setInviteLink(data.inviteLink);
       setInviteSuccess(true);
-      setInviteEmail("");
+      if (skipEmail) {
+        navigator.clipboard.writeText(data.inviteLink);
+        setInviteCopied(true);
+        setTimeout(() => setInviteCopied(false), 2000);
+      } else {
+        setInviteEmail("");
+      }
     } catch {
       setError("Something went wrong.");
     } finally {
@@ -282,7 +288,7 @@ export default function OnboardingPage() {
                 </div>
               )}
 
-              <form onSubmit={handleSendInvite} className="space-y-4">
+              <form onSubmit={(e) => handleSendInvite(e, false)} className="space-y-4">
                 <div className="space-y-1.5">
                   <label htmlFor="invite-email" className="block text-2xs font-semibold text-zinc-500 uppercase tracking-wider">Email Address</label>
                   <div className="relative">
@@ -311,14 +317,26 @@ export default function OnboardingPage() {
                   </select>
                 </div>
 
-                <button
-                  id="send-invite-btn"
-                  type="submit"
-                  disabled={isSendingInvite || !inviteEmail}
-                  className="w-full py-2.5 px-4 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-white font-semibold text-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-                >
-                  {isSendingInvite ? <><Loader2 className="w-4 h-4 animate-spin" /> Sending...</> : "Send Invitation"}
-                </button>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button
+                    id="send-invite-btn"
+                    type="submit"
+                    disabled={isSendingInvite || !inviteEmail}
+                    className="py-2.5 px-4 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-white font-semibold text-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                  >
+                    {isSendingInvite ? <><Loader2 className="w-4 h-4 animate-spin" /> Sending...</> : "Send Invitation"}
+                  </button>
+
+                  <button
+                    id="generate-copy-btn"
+                    type="button"
+                    onClick={(e) => handleSendInvite(e, true)}
+                    disabled={isSendingInvite || !inviteEmail}
+                    className="py-2.5 px-4 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-emerald-400 font-semibold text-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                  >
+                    {isSendingInvite ? <><Loader2 className="w-4 h-4 animate-spin" /> Copying...</> : "Copy Invite Link"}
+                  </button>
+                </div>
               </form>
 
               <button

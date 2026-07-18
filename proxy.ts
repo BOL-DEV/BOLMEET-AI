@@ -1,6 +1,5 @@
 import { auth } from "@/auth";
 import { NextResponse } from "next/server";
-import type { NextRequest } from "next/server";
 
 // Public routes that don't require authentication
 const PUBLIC_ROUTES = [
@@ -28,7 +27,7 @@ function isPublicRoute(pathname: string): boolean {
   return PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix));
 }
 
-export default auth((req) => {
+export const proxy = auth((req) => {
   const { pathname } = req.nextUrl;
 
   // Always allow public routes through
@@ -45,6 +44,8 @@ export default auth((req) => {
 
   return NextResponse.next();
 }) as any;
+
+export default proxy;
 
 export const config = {
   matcher: [

@@ -150,6 +150,13 @@ function LiveMeetingRoomContent({
   const [isSimulating, setIsSimulating] = React.useState(false);
   const [aiStatus, setAiStatus] = React.useState<"idle" | "listening" | "processing" | "completed">("listening");
   const [transcriptionError, setTranscriptionError] = React.useState<string | null>(null);
+  const [isSidebarVisible, setIsSidebarVisible] = React.useState(true);
+
+  React.useEffect(() => {
+    if (typeof window !== "undefined") {
+      setIsSidebarVisible(window.innerWidth >= 1024);
+    }
+  }, []);
 
   // Fetch existing transcripts and visuals history on join/load
   React.useEffect(() => {
@@ -650,8 +657,15 @@ function LiveMeetingRoomContent({
           </div>
         </div>
 
-        <div className="flex items-center space-x-2">
-          <span className="text-3xs text-muted-foreground/60">Room ID: {meetingId}</span>
+        <div className="flex items-center space-x-3 shrink-0">
+          <span className="hidden sm:inline text-3xs text-muted-foreground/60 font-mono">Room ID: {meetingId}</span>
+          <Button
+            onClick={() => setIsSidebarVisible(!isSidebarVisible)}
+            className="bg-zinc-900 hover:bg-zinc-850 border border-zinc-800 text-zinc-300 font-semibold text-xs py-1 px-3 rounded-lg flex items-center gap-1.5 h-8 select-none"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
+            <span>{isSidebarVisible ? "Hide AI Panel" : "Show AI Panel"}</span>
+          </Button>
         </div>
       </header>
 
@@ -672,18 +686,30 @@ function LiveMeetingRoomContent({
           )}
         </div>
 
+        {/* Mobile Sidebar overlay backdrop */}
+        {isSidebarVisible && (
+          <div 
+            className="fixed inset-0 z-30 bg-black/60 lg:hidden"
+            onClick={() => setIsSidebarVisible(false)}
+          />
+        )}
+
         {/* Sidebar Panel containing interactive AI panel */}
-        <MeetingSidebar 
-          participants={sidebarParticipants} 
-          transcripts={transcripts}
-          visuals={visuals}
-          events={events}
-          aiStatus={aiStatus}
-          setAiStatus={setAiStatus}
-          isSimulating={isSimulating}
-          onToggleSimulation={handleToggleSimulation}
-          transcriptionError={transcriptionError}
-        />
+        {isSidebarVisible && (
+          <div className="absolute lg:relative top-0 right-0 h-full lg:h-auto z-40 bg-zinc-950 lg:bg-transparent shadow-2xl lg:shadow-none animate-in slide-in-from-right duration-200">
+            <MeetingSidebar 
+              participants={sidebarParticipants} 
+              transcripts={transcripts}
+              visuals={visuals}
+              events={events}
+              aiStatus={aiStatus}
+              setAiStatus={setAiStatus}
+              isSimulating={isSimulating}
+              onToggleSimulation={handleToggleSimulation}
+              transcriptionError={transcriptionError}
+            />
+          </div>
+        )}
       </div>
 
       {/* Control overlay */}

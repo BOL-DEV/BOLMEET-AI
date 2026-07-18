@@ -38,30 +38,43 @@ export async function POST(req: NextRequest) {
     const hashedPassword = await bcrypt.hash(password, 12);
 
     // Create user
+    // In local development, if SMTP configuration is default/missing, auto-verify user
+    const isLocalDev = process.env.EMAIL_SERVER_USER === "your@gmail.com" || !process.env.EMAIL_SERVER_USER;
+    
     const user = await prisma.user.create({
       data: {
         name,
         email,
         password: hashedPassword,
+        emailVerified: isLocalDev ? new Date() : null,
       },
     });
 
-    const verificationToken = crypto.randomBytes(32).toString("hex");
-    const expires = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    const verificationRequired = !isLocalDev;
+    let verificationToken = "";
 
-    await prisma.verificationToken.upsert({
-      where: { identifier_token: { identifier: email, token: "verify" } },
-      update: { token: verificationToken, expires },
-      create: { identifier: email, token: verificationToken, expires },
-    });
+    if (verificationRequired) {
+      verificationToken = crypto.randomBytes(32).toString("hex");
+      const expires = new Date(Date.now() + 24 * 60 * 60 * 1000);
 
-    await sendVerificationEmail({ to: email, token: verificationToken });
+      await prisma.verificationToken.upsert({
+        where: { identifier_token: { identifier: email, token: "verify" } },
+        update: { token: verificationToken, expires },
+        create: { identifier: email, token: verificationToken, expires },
+      });
+
+      try {
+        await sendVerificationEmail({ to: email, token: verificationToken });
+      } catch (emailErr) {
+        console.error("[Register API] Nodemailer failed to send verification email (non-fatal):", emailErr);
+      }
+    }
 
     return NextResponse.json(
       {
         success: true,
         user: { id: user.id, email: user.email, name: user.name },
-        verificationRequired: true,
+        verificationRequired,
       },
       { status: 201 }
     );

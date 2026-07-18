@@ -13,8 +13,8 @@ export async function getGeminiChatStream(userPrompt: string): Promise<Response>
     throw new Error("GEMINI_API_KEY is not configured");
   }
 
-  // Use gemini-2.5-flash for speed and low latency in chat streaming
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent?key=${apiKey}`;
+  // Use gemini-3.5-flash for speed and low latency in chat streaming
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:streamGenerateContent?key=${apiKey}`;
 
   const response = await fetch(url, {
     method: "POST",

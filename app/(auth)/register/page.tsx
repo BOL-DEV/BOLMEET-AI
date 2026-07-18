@@ -75,7 +75,23 @@ export default function RegisterPage() {
         return;
       }
 
-      router.push(`/verify-email?email=${encodeURIComponent(email)}`);
+      if (data.verificationRequired === false) {
+        // Auto sign in user using next-auth Credentials
+        const loginRes = await signIn("credentials", {
+          redirect: false,
+          email,
+          password,
+        });
+
+        if (loginRes?.error) {
+          setErrorMsg("Account created, but auto sign in failed. Please login manually.");
+          return;
+        }
+
+        router.replace("/onboarding");
+      } else {
+        router.push(`/verify-email?email=${encodeURIComponent(email)}`);
+      }
     } catch {
       setErrorMsg("Something went wrong. Please try again.");
     } finally {

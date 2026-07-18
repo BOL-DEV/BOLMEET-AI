@@ -31,6 +31,7 @@ function ChatDashboardContent() {
   const [loading, setLoading] = React.useState(true);
   const [isCreating, setIsCreating] = React.useState(false);
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
+  const [showHistoryMobile, setShowHistoryMobile] = React.useState(false);
 
   const fetchConversations = React.useCallback(async () => {
     setLoading(true);
@@ -132,10 +133,19 @@ function ChatDashboardContent() {
       
       {/* Header Block */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border/40 pb-4">
-        <div className="space-y-1">
-          <h1 className="text-xl sm:text-2xl font-black text-white flex items-center gap-2">
-            <Brain className="w-7 h-7 text-primary" />
-            <span>AI Brain Chat Workspace</span>
+        <div className="space-y-1 w-full">
+          <h1 className="text-xl sm:text-2xl font-black text-white flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Brain className="w-7 h-7 text-primary" />
+              <span>AI Brain Chat Workspace</span>
+            </div>
+            <Button
+              onClick={() => setShowHistoryMobile(!showHistoryMobile)}
+              className="md:hidden bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 font-semibold text-xs py-1 px-3 rounded-lg flex items-center gap-1.5 h-8 select-none"
+            >
+              <MessageSquare className="w-3.5 h-3.5" />
+              <span>{showHistoryMobile ? "Close History" : "Chat History"}</span>
+            </Button>
           </h1>
           <p className="text-xs text-muted-foreground/80 max-w-2xl leading-relaxed">
             Retrieve facts, decisions, commitments, and visual insights across all completed meetings in your organization.
@@ -145,7 +155,7 @@ function ChatDashboardContent() {
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6 items-start">
         {/* Sidebar: Conversation history */}
-        <div className="md:col-span-1 space-y-3">
+        <div className={cn("md:col-span-1 space-y-3", showHistoryMobile ? "block animate-in slide-in-from-top duration-200" : "hidden md:block")}>
           <Button
             onClick={handleCreate}
             disabled={isCreating}

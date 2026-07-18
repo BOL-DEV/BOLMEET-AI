@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { ChevronDown, Plus, Users, Building, Settings, Check } from "lucide-react";
+import { ChevronDown, Plus, Check, Loader2 } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 
 interface Organization {
@@ -10,15 +11,45 @@ interface Organization {
   slug: string;
 }
 
-const mockOrganizations: Organization[] = [
-  { id: "1", name: "Acme Corporation", slug: "acme" },
-  { id: "2", name: "Stark Industries", slug: "stark" },
-];
-
 export function OrgSwitcherPlaceholder() {
   const [isOpen, setIsOpen] = React.useState(false);
-  const [activeOrg, setActiveOrg] = React.useState<Organization>(mockOrganizations[0]);
+  const [organizations, setOrganizations] = React.useState<Organization[]>([]);
+  const [activeOrg, setActiveOrg] = React.useState<Organization | null>(null);
+  const [isLoading, setIsLoading] = React.useState(true);
   const dropdownRef = React.useRef<HTMLDivElement>(null);
+  const router = useRouter();
+
+  // Load organizations from API
+  const loadOrganizations = async () => {
+    try {
+      const res = await fetch("/api/organizations");
+      if (res.ok) {
+        const data = await res.json();
+        const orgList = data.organizations || [];
+        setOrganizations(orgList);
+
+        if (orgList.length > 0) {
+          // Check if there is a saved active organization in localStorage
+          const savedId = localStorage.getItem("bolmeet_active_org_id");
+          const found = orgList.find((o: Organization) => o.id === savedId);
+          const current = found || orgList[0];
+          
+          setActiveOrg(current);
+          localStorage.setItem("bolmeet_active_org_id", current.id);
+        } else {
+          setActiveOrg(null);
+        }
+      }
+    } catch (err) {
+      console.error("Failed to load organizations:", err);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  React.useEffect(() => {
+    loadOrganizations();
+  }, []);
 
   React.useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -29,6 +60,35 @@ export function OrgSwitcherPlaceholder() {
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
+
+  const handleSelectOrg = (org: Organization) => {
+    localStorage.setItem("bolmeet_active_org_id", org.id);
+    setActiveOrg(org);
+    setIsOpen(false);
+    // Reload the page to refresh all dashboard data queries under the selected workspace scope
+    window.location.reload();
+  };
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center p-2 text-zinc-500 border border-border/40 rounded-lg text-xs">
+        <Loader2 className="w-3.5 h-3.5 mr-2 animate-spin text-zinc-400" />
+        Loading workspaces...
+      </div>
+    );
+  }
+
+  if (!activeOrg) {
+    return (
+      <button
+        onClick={() => router.push("/onboarding")}
+        className="flex items-center justify-between w-full px-3 py-2 text-sm font-medium rounded-lg border border-border/40 hover:bg-secondary/50 transition-colors text-left focus:outline-none"
+      >
+        <span className="text-zinc-400">No workspaces</span>
+        <Plus className="w-4 h-4 text-zinc-500" />
+      </button>
+    );
+  }
 
   return (
     <div className="relative" ref={dropdownRef}>
@@ -50,14 +110,11 @@ export function OrgSwitcherPlaceholder() {
           <div className="px-2 py-1.5 text-xs font-semibold text-zinc-500">
             Workspaces
           </div>
-          <div className="space-y-1">
-            {mockOrganizations.map((org) => (
+          <div className="space-y-1 max-h-48 overflow-y-auto">
+            {organizations.map((org) => (
               <button
                 key={org.id}
-                onClick={() => {
-                  setActiveOrg(org);
-                  setIsOpen(false);
-                }}
+                onClick={() => handleSelectOrg(org)}
                 className={cn(
                   "flex items-center justify-between w-full px-2.5 py-1.5 text-sm rounded-lg hover:bg-secondary/70 transition-colors text-left",
                   activeOrg.id === org.id ? "text-zinc-100 bg-secondary/30" : "text-zinc-400"
@@ -77,7 +134,10 @@ export function OrgSwitcherPlaceholder() {
           <div className="h-px my-1.5 bg-border/40" />
 
           <button
-            onClick={() => alert("Creating organization flow...")}
+            onClick={() => {
+              setIsOpen(false);
+              router.push("/onboarding");
+            }}
             className="flex items-center w-full px-2.5 py-1.5 text-xs text-zinc-400 rounded-lg hover:bg-secondary/70 transition-colors text-left"
           >
             <Plus className="w-4 h-4 mr-2" />

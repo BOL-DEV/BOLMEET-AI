@@ -10,8 +10,9 @@ const transporter = nodemailer.createTransport({
   },
 });
 
-const FROM = process.env.EMAIL_FROM || "BOLMEET AI <noreply@bolmeet.ai>";
-const APP_URL = process.env.NEXTAUTH_URL || "http://localhost:3000";
+const SMTP_USER = (process.env.EMAIL_SERVER_USER || "noreply@bolmeet.ai").replace(/['"]/g, "").trim();
+const FROM = `BOLMEET AI <${SMTP_USER}>`;
+const APP_URL = (process.env.NEXTAUTH_URL || "http://localhost:3000").replace(/['"]/g, "").trim();
 
 // ----------------------------------------------------------------
 // Send Organization Invitation Email
@@ -33,6 +34,7 @@ export async function sendInviteEmail({
     from: FROM,
     to,
     subject: `${inviterName} invited you to join ${orgName} on BOLMEET AI`,
+    text: `Hello!\n\n${inviterName} has invited you to join the workspace "${orgName}" on BOLMEET AI.\n\nTo accept this invitation, please open the following link in your browser:\n${link}\n\nThis invitation link expires in 7 days.\n\nBest regards,\nBOLMEET AI Team`,
     html: `
 <!DOCTYPE html>
 <html>
@@ -91,6 +93,7 @@ export async function sendPasswordResetEmail({
     from: FROM,
     to,
     subject: "Reset your BOLMEET AI password",
+    text: `Hello!\n\nWe received a request to reset your password for your BOLMEET AI account.\n\nPlease reset your password by opening the following link in your browser:\n${link}\n\nThis link will expire in 1 hour. If you did not make this request, you can safely ignore this email.\n\nBest regards,\nBOLMEET AI Team`,
     html: `
 <!DOCTYPE html>
 <html>
@@ -142,6 +145,7 @@ export async function sendVerificationEmail({
     from: FROM,
     to,
     subject: "Verify your BOLMEET AI email address",
+    text: `Hello!\n\nThank you for signing up for BOLMEET AI.\n\nPlease verify your email address by opening the following link in your browser:\n${link}\n\nThis link will expire in 24 hours.\n\nBest regards,\nBOLMEET AI Team`,
     html: `
 <!DOCTYPE html>
 <html>
@@ -194,6 +198,7 @@ export async function sendMigrationEmail({
     from: FROM,
     to,
     subject: "Important: Set your new BOLMEET AI password",
+    text: `Hi ${name},\n\nWe've upgraded BOLMEET AI's authentication system to be more secure.\n\nYour account history is fully preserved. Please set your new password by opening the following link in your browser:\n${link}\n\nThis link will expire in 48 hours.\n\nBest regards,\nBOLMEET AI Team`,
     html: `
 <!DOCTYPE html>
 <html>

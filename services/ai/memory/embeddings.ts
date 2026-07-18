@@ -10,7 +10,7 @@ export async function generateEmbedding(text: string): Promise<number[]> {
     throw new Error("GEMINI_API_KEY is not configured in environment variables");
   }
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/text-embedding-004:embedContent?key=${apiKey}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:embedContent?key=${apiKey}`;
 
   const response = await fetch(url, {
     method: "POST",
@@ -18,7 +18,7 @@ export async function generateEmbedding(text: string): Promise<number[]> {
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      model: "models/text-embedding-004",
+      model: "models/gemini-embedding-001",
       content: {
         parts: [
           {
@@ -26,6 +26,7 @@ export async function generateEmbedding(text: string): Promise<number[]> {
           },
         ],
       },
+      outputDimensionality: 768,
     }),
   });
 
