@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useSession } from "next-auth/react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Users, Mail, ShieldAlert, Plus, Check, ShieldCheck, Copy,
   Loader2, Link2, Trash2, Clock, AlertCircle
@@ -28,12 +29,7 @@ interface Invite {
 export default function SettingsPage() {
   const { data: session } = useSession();
 
-  const [members, setMembers] = React.useState<Member[]>([]);
-  const [invites, setInvites] = React.useState<Invite[]>([]);
-  const [orgId, setOrgId] = React.useState<string | null>(null);
-  const [orgName, setOrgName] = React.useState<string>("");
-  const [userRole, setUserRole] = React.useState<"ADMIN" | "MEMBER">("MEMBER");
-  const [isLoading, setIsLoading] = React.useState(true);
+  const queryClient = useQueryClient();
 
   const [inviteEmail, setInviteEmail] = React.useState("");
   const [inviteRole, setInviteRole] = React.useState<"ADMIN" | "MEMBER">("MEMBER");
@@ -43,44 +39,47 @@ export default function SettingsPage() {
   const [isCopied, setIsCopied] = React.useState(false);
   const [inviteError, setInviteError] = React.useState<string | null>(null);
 
-  React.useEffect(() => {
-    loadData();
-  }, [session]);
-
-  const loadData = async () => {
-    setIsLoading(true);
-    try {
+  // 1. Fetch organization details
+  const { data: orgData, isLoading: orgLoading } = useQuery({
+    queryKey: ["settingsOrg"],
+    queryFn: async () => {
       const orgsRes = await fetch("/api/organizations");
-      if (!orgsRes.ok) return;
+      if (!orgsRes.ok) throw new Error("Failed to load organization");
       const orgsData = await orgsRes.json();
+      return orgsData.organizations?.[0] || null;
+    },
+    enabled: !!session,
+  });
 
-      if (!orgsData.organizations?.length) return;
+  const orgId = orgData?.id || null;
+  const orgName = orgData?.name || "";
+  const userRole = orgData?.role || "MEMBER";
 
-      const org = orgsData.organizations[0];
-      setOrgId(org.id);
-      setOrgName(org.name);
-      setUserRole(org.role);
+  // 2. Fetch members list
+  const { data: membersData, isLoading: membersLoading } = useQuery({
+    queryKey: ["settingsMembers", orgId],
+    queryFn: async () => {
+      const res = await fetch(`/api/organizations/${orgId}/members`);
+      if (!res.ok) throw new Error("Failed to load members");
+      return res.json();
+    },
+    enabled: !!orgId,
+  });
 
-      const [membersRes, invitesRes] = await Promise.all([
-        fetch(`/api/organizations/${org.id}/members`),
-        fetch(`/api/organizations/${org.id}/invite`),
-      ]);
+  // 3. Fetch invites list
+  const { data: invitesData, isLoading: invitesLoading } = useQuery({
+    queryKey: ["settingsInvites", orgId],
+    queryFn: async () => {
+      const res = await fetch(`/api/organizations/${orgId}/invite`);
+      if (!res.ok) throw new Error("Failed to load invites");
+      return res.json();
+    },
+    enabled: !!orgId,
+  });
 
-      if (membersRes.ok) {
-        const data = await membersRes.json();
-        setMembers(data.members || []);
-      }
-
-      if (invitesRes.ok) {
-        const data = await invitesRes.json();
-        setInvites(data.invites || []);
-      }
-    } catch (err) {
-      console.error("[Settings] Load failed:", err);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const members: Member[] = membersData?.members || [];
+  const invites: Invite[] = invitesData?.invites || [];
+  const isLoading = orgLoading || (!!orgId && (membersLoading || invitesLoading));
 
   const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -104,12 +103,9 @@ export default function SettingsPage() {
       setInviteLink(data.inviteLink);
       setInviteSuccess(true);
       setInviteEmail("");
-      // Refresh invites list
-      const invitesRes = await fetch(`/api/organizations/${orgId}/invite`);
-      if (invitesRes.ok) {
-        const invData = await invitesRes.json();
-        setInvites(invData.invites || []);
-      }
+      
+      // Invalidate invites query to refresh list
+      queryClient.invalidateQueries({ queryKey: ["settingsInvites", orgId] });
     } catch {
       setInviteError("Something went wrong. Please try again.");
     } finally {
@@ -132,7 +128,7 @@ export default function SettingsPage() {
         method: "DELETE",
       });
       if (res.ok) {
-        setInvites((prev) => prev.filter((i) => i.id !== inviteId));
+        queryClient.invalidateQueries({ queryKey: ["settingsInvites", orgId] });
       } else {
         const data = await res.json();
         alert(data.error || "Failed to cancel invitation.");
@@ -151,7 +147,7 @@ export default function SettingsPage() {
         method: "DELETE",
       });
       if (res.ok) {
-        setMembers((prev) => prev.filter((m) => m.userId !== userId));
+        queryClient.invalidateQueries({ queryKey: ["settingsMembers", orgId] });
       }
     } catch (err) {
       console.error("[Settings] Remove member failed:", err);
@@ -279,9 +275,9 @@ export default function SettingsPage() {
               <div className="space-y-2">
                 {invites.map((inv) => (
                   <div key={inv.id} className="flex items-center justify-between py-1.5 border-b border-zinc-900 last:border-0">
-                    <div>
-                      <div className="text-xs text-zinc-300 font-medium">{inv.email}</div>
-                      <div className="text-3xs text-zinc-600">
+                    <div className="min-w-0 flex-1 mr-2 text-left">
+                      <div className="text-xs text-zinc-300 font-medium truncate" title={inv.email}>{inv.email}</div>
+                      <div className="text-3xs text-zinc-600 truncate">
                         {inv.role} · expires {new Date(inv.expiresAt).toLocaleDateString()}
                       </div>
                     </div>

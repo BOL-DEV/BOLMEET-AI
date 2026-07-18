@@ -1,0 +1,28 @@
+[
+  {
+    "id": "0610f398-23f5-4b67-8cdd-40895f8d9ce4",
+    "requestId": "71d3c9e7-67bd-44ef-ac8a-c02124be9f70",
+    "actionType": "SLACK_POST",
+    "description": "Post meeting summary update to channel #general",
+    "confidence": 0.98,
+    "status": "APPROVED",
+    "affectedResources": [
+      "slack_channel_general"
+    ],
+    "estimatedImpact": "Will broadcast deliverables and meeting decisions to the active team.",
+    "timestamp": "2026-07-18T18:44:14.418Z"
+  },
+  {
+    "id": "0185c5c7-431a-4aba-9834-1da57ecf0043",
+    "requestId": "71d3c9e7-67bd-44ef-ac8a-c02124be9f70",
+    "actionType": "ASSIGN_TASK",
+    "description": "Assign 'Database migration model migration code' to Bruce Banner",
+    "confidence": 0.92,
+    "status": "REJECTED",
+    "affectedResources": [
+      "task_db_migration"
+    ],
+    "estimatedImpact": "Will assign a critical blocker item to Bruce Banner's todo queue.",
+    "timestamp": "2026-07-18T18:44:14.420Z"
+  }
+]
