@@ -151,6 +151,13 @@ function LiveMeetingRoomContent({
   const [aiStatus, setAiStatus] = React.useState<"idle" | "listening" | "processing" | "completed">("listening");
   const [transcriptionError, setTranscriptionError] = React.useState<string | null>(null);
   const [isSidebarVisible, setIsSidebarVisible] = React.useState(true);
+  const [chatMessages, setChatMessages] = React.useState<Array<{
+    id: string;
+    senderName: string;
+    senderId: string;
+    content: string;
+    createdAt: string;
+  }>>([]);
 
   React.useEffect(() => {
     if (typeof window !== "undefined") {
@@ -354,6 +361,11 @@ function LiveMeetingRoomContent({
           setEvents((prev) => {
             const filtered = parsed.data.filter((e: any) => !prev.some((exist) => exist.id === e.id));
             return [...prev, ...filtered];
+          });
+        } else if (parsed.type === "CHAT_MESSAGE_RECEIVED") {
+          setChatMessages((prev) => {
+            if (prev.some((m) => m.id === parsed.data.id)) return prev;
+            return [...prev, parsed.data];
           });
         }
       } catch (err) {
@@ -561,6 +573,29 @@ function LiveMeetingRoomContent({
     setTranscripts([]); // Clear previous transcripts on audio source change
   }, []);
 
+  const handleSendChatMessage = React.useCallback(async (content: string) => {
+    if (!room) return;
+    const msg = {
+      id: `chat-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`,
+      senderName: room.localParticipant.name || guestName || "Participant",
+      senderId: room.localParticipant.identity,
+      content,
+      createdAt: new Date().toISOString(),
+    };
+    setChatMessages((prev) => [...prev, msg]);
+
+    try {
+      const encoder = new TextEncoder();
+      const data = encoder.encode(JSON.stringify({
+        type: "CHAT_MESSAGE_RECEIVED",
+        data: msg,
+      }));
+      await room.localParticipant.publishData(data, { reliable: true });
+    } catch (err) {
+      console.error("[LiveMeetingRoom] Failed to publish chat message:", err);
+    }
+  }, [room, guestName]);
+
   // Float32 to Int16 PCM downsampling helper function
   function convertFloat32To16BitPCM(input: Float32Array): ArrayBuffer {
     const buffer = new ArrayBuffer(input.length * 2);
@@ -707,6 +742,8 @@ function LiveMeetingRoomContent({
               isSimulating={isSimulating}
               onToggleSimulation={handleToggleSimulation}
               transcriptionError={transcriptionError}
+              chatMessages={chatMessages}
+              onSendChatMessage={handleSendChatMessage}
             />
           </div>
         )}
