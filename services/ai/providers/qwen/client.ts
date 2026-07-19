@@ -261,6 +261,9 @@ export class QwenProvider implements AIProvider {
       const body = {
         model,
         input: text,
+        parameters: {
+          dimension: 768
+        }
       };
 
       const res = await fetch(url, {

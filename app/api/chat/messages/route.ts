@@ -3,7 +3,7 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { searchMemories } from "@/services/ai/memory/retrieval";
 import { buildChatContextPrompt } from "@/services/ai/chat/context-builder";
-import { getGeminiChatStream } from "@/services/ai/chat/chat-agent";
+import { QwenProvider } from "@/services/ai/providers/qwen/client";
 
 /**
  * GET /api/chat/messages?conversationId=[id]
@@ -130,53 +130,26 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    // 6. Build context and call Gemini streaming API
+    // 6. Build context and call Qwen streaming API (with self-healing Gemini fallback)
     const contextPrompt = buildChatContextPrompt(content, memories, history);
-    const geminiRes = await getGeminiChatStream(contextPrompt);
-
-    if (!geminiRes.body) {
-      throw new Error("No readable stream response body returned from Gemini API");
-    }
-
-    const reader = geminiRes.body.getReader();
-    const decoder = new TextDecoder("utf-8");
-    const encoder = new TextEncoder();
+    const qwen = new QwenProvider();
 
     // Stream transformation structure
     const stream = new ReadableStream({
       async start(controller) {
-        let buffer = "";
-        let lastEmittedLength = 0;
+        const encoder = new TextEncoder();
         let accumulatedAssistantText = "";
 
         try {
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-
-            buffer += decoder.decode(value, { stream: true });
-
-            // Extract text occurrences from json arrays stream
-            let totalText = "";
-            const matches = buffer.matchAll(/"text"\s*:\s*"((?:[^"\\]|\\.)*)"/g);
-            for (const match of matches) {
-              try {
-                const decoded = JSON.parse(`"${match[1]}"`);
-                totalText += decoded;
-              } catch (_) {}
-            }
-
-            if (totalText.length > lastEmittedLength) {
-              const incrementalText = totalText.substring(lastEmittedLength);
-              lastEmittedLength = totalText.length;
-              accumulatedAssistantText += incrementalText;
-
-              // Write to client using Server-Sent Events (SSE) format
+          await qwen.stream(
+            contextPrompt,
+            (token) => {
+              accumulatedAssistantText += token;
               controller.enqueue(
-                encoder.encode(`data: ${JSON.stringify({ text: incrementalText })}\n\n`)
+                encoder.encode(`data: ${JSON.stringify({ text: token })}\n\n`)
               );
             }
-          }
+          );
 
           // Save completed assistant response to database
           if (accumulatedAssistantText.trim().length > 0) {

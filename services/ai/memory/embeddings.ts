@@ -1,49 +1,23 @@
 import { prisma } from "@/lib/prisma";
 import { randomUUID } from "crypto";
+import { QwenProvider } from "../providers/qwen/client";
+
+const qwen = new QwenProvider();
 
 /**
- * Calls Gemini text-embedding-004 API to generate a 768-dimensional vector embedding for the input text.
+ * Generates a 768-dimensional vector embedding for the input text using Qwen (with self-healing Gemini fallback).
  */
 export async function generateEmbedding(text: string): Promise<number[]> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    throw new Error("GEMINI_API_KEY is not configured in environment variables");
+  try {
+    const vector = await qwen.embeddings(text);
+    if (!vector || !Array.isArray(vector) || vector.length !== 768) {
+      throw new Error(`Invalid embedding length: expected 768, got ${vector?.length || 0}`);
+    }
+    return vector;
+  } catch (err: any) {
+    console.error("[Embedding Service] Failed to generate vector:", err);
+    throw err;
   }
-
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:embedContent?key=${apiKey}`;
-
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      model: "models/gemini-embedding-001",
-      content: {
-        parts: [
-          {
-            text: text,
-          },
-        ],
-      },
-      outputDimensionality: 768,
-    }),
-  });
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    console.error("[Embedding Service] API request failed:", errorText);
-    throw new Error(`Embedding API request failed: ${errorText}`);
-  }
-
-  const data = await response.json();
-  const vector = data.embedding?.values;
-
-  if (!vector || !Array.isArray(vector) || vector.length !== 768) {
-    throw new Error(`Invalid embedding response: Expected 768 dimensions, got ${vector?.length || 0}`);
-  }
-
-  return vector;
 }
 
 export interface StoreMemoryInput {
