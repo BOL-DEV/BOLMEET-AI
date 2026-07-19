@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import NextLink from "next/link";
+import { useSession } from "next-auth/react";
 import { 
   Video, 
   Sparkles, 
@@ -24,8 +25,25 @@ import { Input } from "@/components/ui/input";
 
 export default function LandingPage() {
   const router = useRouter();
+  const { status } = useSession();
+
+  React.useEffect(() => {
+    if (status === "authenticated") {
+      router.replace("/dashboard");
+    }
+  }, [status, router]);
+
   const [isJoinOpen, setIsJoinOpen] = React.useState(false);
   const [meetingCode, setMeetingCode] = React.useState("");
+
+  if (status === "authenticated") {
+    return (
+      <div className="min-h-screen bg-[#070709] flex flex-col items-center justify-center font-sans">
+        <div className="w-8 h-8 rounded-full border-2 border-emerald-500 border-t-transparent animate-spin mb-3" />
+        <div className="text-zinc-400 text-xs tracking-wide">Entering workspace...</div>
+      </div>
+    );
+  }
 
   // Simulated AI Transcript Typing states for Landing Page micro-interactions
   const [activeTab, setActiveTab] = React.useState<"transcript" | "decisions" | "tasks">("transcript");
