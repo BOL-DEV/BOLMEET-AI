@@ -12,11 +12,14 @@ export async function runRealTimeAIProcessor(meetingId: string) {
     // 1. Fetch last 15 transcripts segments (sliding window context)
     const transcripts = await prisma.transcript.findMany({
       where: { meetingId },
-      orderBy: { startTime: "asc" },
+      orderBy: { startTime: "desc" },
       take: 15,
     });
 
     if (transcripts.length === 0) return [];
+
+    // Reverse to chronological order (ascending by time) so AI receives sequence properly
+    transcripts.reverse();
 
     const textBlock = transcripts
       .map((t) => `${t.speakerName}: ${t.content}`)

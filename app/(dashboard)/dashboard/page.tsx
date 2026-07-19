@@ -93,6 +93,7 @@ export default function DashboardPage() {
   const [workspaceMembersCount, setWorkspaceMembersCount] = React.useState(1);
   const [slackConnected, setSlackConnected] = React.useState(false);
   const [activeOrgName, setActiveOrgName] = React.useState("My Workspace");
+  const [aiProvider, setAiProvider] = React.useState("AI Integration");
 
   const [isCreateOpen, setIsCreateOpen] = React.useState(false);
   const [isLinkOpen, setIsLinkOpen] = React.useState(false);
@@ -138,6 +139,17 @@ export default function DashboardPage() {
           if (slackRes.ok) {
             const slackData = await slackRes.json();
             setSlackConnected(!!slackData.integration?.status);
+          }
+
+          // Fetch dynamic AI integration model provider
+          try {
+            const providerRes = await fetch("/api/ai/provider");
+            if (providerRes.ok) {
+              const providerData = await providerRes.json();
+              setAiProvider(providerData.provider || "AI Integration");
+            }
+          } catch (e) {
+            console.warn("Failed to retrieve dynamic AI integration info:", e);
           }
         }
       }
@@ -288,7 +300,7 @@ export default function DashboardPage() {
             </div>
           </div>
           <div>
-            <div className="text-3xl font-bold text-white mb-1">Gemini 3.5</div>
+            <div className="text-3xl font-bold text-white mb-1">{aiProvider}</div>
             <p className="text-3xs text-zinc-500">Structured decision & task agents</p>
           </div>
         </Card>

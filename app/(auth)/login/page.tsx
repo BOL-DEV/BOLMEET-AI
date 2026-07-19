@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { signIn } from "next-auth/react";
+import { signIn, useSession } from "next-auth/react";
 import NextLink from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Eye, EyeOff, Mail, Lock, Loader2, AlertCircle, Sparkles } from "lucide-react";
@@ -27,10 +27,17 @@ function GoogleIcon() {
 
 function LoginContent() {
   const router = useRouter();
+  const { status } = useSession();
   const searchParams = useSearchParams();
   const callbackUrl = searchParams.get("callbackUrl") || "/dashboard";
   const error = searchParams.get("error");
   const defaultEmail = searchParams.get("email");
+
+  React.useEffect(() => {
+    if (status === "authenticated") {
+      router.replace(callbackUrl);
+    }
+  }, [status, router, callbackUrl]);
 
   const [email, setEmail] = React.useState(defaultEmail || "");
   const [password, setPassword] = React.useState("");
@@ -72,6 +79,15 @@ function LoginContent() {
     else setIsGithubLoading(true);
     await signIn(provider, { callbackUrl });
   };
+
+  if (status === "loading" || status === "authenticated") {
+    return (
+      <div className="min-h-screen bg-[#09090b] flex flex-col items-center justify-center font-sans">
+        <Loader2 className="w-8 h-8 animate-spin text-emerald-500 mb-3" />
+        <div className="text-zinc-400 text-xs tracking-wide animate-pulse">Securing workspace session...</div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#09090b] flex items-center justify-center p-4 relative overflow-hidden font-sans">

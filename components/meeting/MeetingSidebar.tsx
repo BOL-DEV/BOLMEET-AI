@@ -11,7 +11,8 @@ import {
   Pin, 
   HelpCircle, 
   Star,
-  Clock
+  Clock,
+  Send
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { TranscriptSegment, TranscriptPanel } from "./TranscriptPanel";
@@ -21,6 +22,14 @@ interface SidebarParticipant {
   id: string;
   name: string;
   role: "HOST" | "MEMBER" | "GUEST";
+}
+
+export interface ChatMessage {
+  id: string;
+  senderName: string;
+  senderId: string;
+  content: string;
+  createdAt: string;
 }
 
 interface MeetingSidebarProps {
@@ -33,6 +42,8 @@ interface MeetingSidebarProps {
   isSimulating?: boolean;
   onToggleSimulation?: () => void;
   transcriptionError?: string | null;
+  chatMessages?: ChatMessage[];
+  onSendChatMessage?: (content: string) => void;
 }
 
 export function MeetingSidebar({
@@ -45,10 +56,13 @@ export function MeetingSidebar({
   isSimulating = false,
   onToggleSimulation = () => {},
   transcriptionError = null,
+  chatMessages = [],
+  onSendChatMessage = () => {},
 }: MeetingSidebarProps) {
   // 5-tab Sidebar control: participants, chat, transcripts, live-ai, visuals
   const [activeTab, setActiveTab] = React.useState<"participants" | "chat" | "transcripts" | "live-ai" | "visuals">("participants");
   const [localAiStatus, localSetAiStatus] = React.useState<"idle" | "listening" | "processing" | "completed">("listening");
+  const [inputMessage, setInputMessage] = React.useState("");
 
   const aiStatus = externalAiStatus ?? localAiStatus;
   const setAiStatus = externalSetAiStatus ?? localSetAiStatus;
@@ -238,27 +252,67 @@ export function MeetingSidebar({
         )}
 
         {activeTab === "chat" && (
-          <div className="h-full flex flex-col justify-between animate-in fade-in duration-100">
-            <div className="text-3xs font-semibold text-muted-foreground/60 uppercase tracking-widest pb-1 border-b border-border">
+          <div className="h-full flex flex-col justify-between animate-in fade-in duration-100 min-h-0">
+            <div className="text-3xs font-semibold text-muted-foreground/60 uppercase tracking-widest pb-1 border-b border-border shrink-0">
               Live Meeting Chat
             </div>
             
-            <div className="flex-1 flex flex-col items-center justify-center text-center p-4">
-              <MessageSquare className="w-8 h-8 text-muted-foreground/30 mb-2" />
-              <div className="text-xs font-semibold text-muted-foreground">No messages yet</div>
-              <p className="text-4xs text-muted-foreground/50 mt-1 leading-relaxed max-w-xs text-center">
-                Real-time chat is disabled during this setup phase.
-              </p>
-            </div>
+            {chatMessages.length === 0 ? (
+              <div className="flex-1 flex flex-col items-center justify-center text-center p-4 min-h-0">
+                <MessageSquare className="w-8 h-8 text-muted-foreground/20 mb-2" />
+                <div className="text-xs font-semibold text-muted-foreground/80">No messages yet</div>
+                <p className="text-4xs text-muted-foreground/45 mt-1 leading-relaxed max-w-xs text-center">
+                  Type a message below to broadcast it to all room participants.
+                </p>
+              </div>
+            ) : (
+              <div className="flex-1 overflow-y-auto py-3 space-y-3 pr-1 min-h-0 text-left">
+                {chatMessages.map((msg) => {
+                  const time = new Date(msg.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+                  return (
+                    <div key={msg.id} className="flex gap-2 items-start text-xs select-text">
+                      <div className="w-5.5 h-5.5 rounded-full bg-emerald-800 flex items-center justify-center text-[10px] text-white font-bold uppercase shrink-0">
+                        {msg.senderName.charAt(0)}
+                      </div>
+                      <div className="space-y-0.5 max-w-[80%] min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-bold text-foreground/85 truncate max-w-[100px]">{msg.senderName}</span>
+                          <span className="text-[9px] text-muted-foreground/50">{time}</span>
+                        </div>
+                        <div className="bg-secondary/40 border border-border/10 rounded-lg px-2.5 py-1.5 text-zinc-300 break-words leading-relaxed">
+                          {msg.content}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
             
-            <div className="border-t border-border pt-3">
+            <form 
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!inputMessage.trim()) return;
+                onSendChatMessage(inputMessage.trim());
+                setInputMessage("");
+              }}
+              className="border-t border-border pt-3 shrink-0 flex gap-1.5"
+            >
               <input
                 type="text"
-                disabled
-                placeholder="Chat is a placeholder only..."
-                className="w-full bg-secondary/50 border border-border rounded-lg px-3 py-2 text-xs text-muted-foreground/65 cursor-not-allowed"
+                value={inputMessage}
+                onChange={(e) => setInputMessage(e.target.value)}
+                placeholder="Type a message..."
+                className="flex-1 bg-zinc-900 border border-border/80 focus:border-primary/50 focus:outline-none rounded-lg px-3 py-2 text-xs text-foreground placeholder-muted-foreground/60 transition-all"
               />
-            </div>
+              <button
+                type="submit"
+                disabled={!inputMessage.trim()}
+                className="p-2 rounded-lg bg-primary hover:bg-primary/95 text-white disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+              >
+                <Send className="w-3.5 h-3.5" />
+              </button>
+            </form>
           </div>
         )}
 
