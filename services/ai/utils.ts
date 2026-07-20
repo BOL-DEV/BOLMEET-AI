@@ -4,7 +4,7 @@
  */
 export function cleanAndParseJSON(text: string): any {
   let cleanText = text.trim();
-  
+
   // 1. Strip markdown code block wrapping
   if (cleanText.startsWith("```")) {
     const firstLineBreak = cleanText.indexOf("\n");
@@ -16,10 +16,10 @@ export function cleanAndParseJSON(text: string): any {
     }
   }
 
-  // 2. Locate boundaries of JSON object or array to ignore conversational preamble/postscript
+  // 2. Locate boundaries of JSON object or array to ignore conversational preamble/postscriptssss
   const firstCurly = cleanText.indexOf("{");
   const firstSquare = cleanText.indexOf("[");
-  
+
   let jsonStart = -1;
   let jsonEnd = -1;
 
