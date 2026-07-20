@@ -1,0 +1,344 @@
+{
+  "version": 3,
+  "pages404": true,
+  "appType": "app",
+  "caseSensitive": false,
+  "basePath": "",
+  "redirects": [
+    {
+      "source": "/:path+/",
+      "destination": "/:path+",
+      "internal": true,
+      "priority": true,
+      "statusCode": 308,
+      "regex": "^(?:/((?:[^/]+?)(?:/(?:[^/]+?))*))/$"
+    }
+  ],
+  "headers": [],
+  "onMatchHeaders": [],
+  "rewrites": {
+    "beforeFiles": [],
+    "afterFiles": [],
+    "fallback": []
+  },
+  "dynamicRoutes": [
+    {
+      "page": "/api/auth/[...nextauth]",
+      "regex": "^/api/auth/(.+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPnextauth": "nxtPnextauth"
+      },
+      "namedRegex": "^/api/auth/(?<nxtPnextauth>.+?)(?:/)?$"
+    },
+    {
+      "page": "/api/invite/[token]",
+      "regex": "^/api/invite/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPtoken": "nxtPtoken"
+      },
+      "namedRegex": "^/api/invite/(?<nxtPtoken>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/api/organizations/[orgId]/invite",
+      "regex": "^/api/organizations/([^/]+?)/invite(?:/)?$",
+      "routeKeys": {
+        "nxtPorgId": "nxtPorgId"
+      },
+      "namedRegex": "^/api/organizations/(?<nxtPorgId>[^/]+?)/invite(?:/)?$"
+    },
+    {
+      "page": "/api/organizations/[orgId]/members",
+      "regex": "^/api/organizations/([^/]+?)/members(?:/)?$",
+      "routeKeys": {
+        "nxtPorgId": "nxtPorgId"
+      },
+      "namedRegex": "^/api/organizations/(?<nxtPorgId>[^/]+?)/members(?:/)?$"
+    },
+    {
+      "page": "/invite/[token]",
+      "regex": "^/invite/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPtoken": "nxtPtoken"
+      },
+      "namedRegex": "^/invite/(?<nxtPtoken>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/join/[meetingCode]",
+      "regex": "^/join/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPmeetingCode": "nxtPmeetingCode"
+      },
+      "namedRegex": "^/join/(?<nxtPmeetingCode>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/meeting/join/[meetingId]",
+      "regex": "^/meeting/join/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPmeetingId": "nxtPmeetingId"
+      },
+      "namedRegex": "^/meeting/join/(?<nxtPmeetingId>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/meeting/[meetingId]",
+      "regex": "^/meeting/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPmeetingId": "nxtPmeetingId"
+      },
+      "namedRegex": "^/meeting/(?<nxtPmeetingId>[^/]+?)(?:/)?$"
+    }
+  ],
+  "staticRoutes": [
+    {
+      "page": "/",
+      "regex": "^/(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/(?:/)?$"
+    },
+    {
+      "page": "/_global-error",
+      "regex": "^/_global\\-error(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/_global\\-error(?:/)?$"
+    },
+    {
+      "page": "/_not-found",
+      "regex": "^/_not\\-found(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/_not\\-found(?:/)?$"
+    },
+    {
+      "page": "/api/ai/provider",
+      "regex": "^/api/ai/provider(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/ai/provider(?:/)?$"
+    },
+    {
+      "page": "/api/auth/forgot-password",
+      "regex": "^/api/auth/forgot\\-password(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/auth/forgot\\-password(?:/)?$"
+    },
+    {
+      "page": "/api/auth/register",
+      "regex": "^/api/auth/register(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/auth/register(?:/)?$"
+    },
+    {
+      "page": "/api/auth/reset-password",
+      "regex": "^/api/auth/reset\\-password(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/auth/reset\\-password(?:/)?$"
+    },
+    {
+      "page": "/api/auth/verify-email",
+      "regex": "^/api/auth/verify\\-email(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/auth/verify\\-email(?:/)?$"
+    },
+    {
+      "page": "/api/chat/conversations",
+      "regex": "^/api/chat/conversations(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/chat/conversations(?:/)?$"
+    },
+    {
+      "page": "/api/chat/messages",
+      "regex": "^/api/chat/messages(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/chat/messages(?:/)?$"
+    },
+    {
+      "page": "/api/deepgram/token",
+      "regex": "^/api/deepgram/token(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/deepgram/token(?:/)?$"
+    },
+    {
+      "page": "/api/integrations",
+      "regex": "^/api/integrations(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/integrations(?:/)?$"
+    },
+    {
+      "page": "/api/livekit/token",
+      "regex": "^/api/livekit/token(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/livekit/token(?:/)?$"
+    },
+    {
+      "page": "/api/meeting/decisions",
+      "regex": "^/api/meeting/decisions(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/meeting/decisions(?:/)?$"
+    },
+    {
+      "page": "/api/meeting/events",
+      "regex": "^/api/meeting/events(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/meeting/events(?:/)?$"
+    },
+    {
+      "page": "/api/meeting/followup",
+      "regex": "^/api/meeting/followup(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/meeting/followup(?:/)?$"
+    },
+    {
+      "page": "/api/meeting/history",
+      "regex": "^/api/meeting/history(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/meeting/history(?:/)?$"
+    },
+    {
+      "page": "/api/meeting/memory-test",
+      "regex": "^/api/meeting/memory\\-test(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/meeting/memory\\-test(?:/)?$"
+    },
+    {
+      "page": "/api/meeting/report",
+      "regex": "^/api/meeting/report(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/meeting/report(?:/)?$"
+    },
+    {
+      "page": "/api/meeting/screenshot",
+      "regex": "^/api/meeting/screenshot(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/meeting/screenshot(?:/)?$"
+    },
+    {
+      "page": "/api/meeting/slack",
+      "regex": "^/api/meeting/slack(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/meeting/slack(?:/)?$"
+    },
+    {
+      "page": "/api/meeting/tasks",
+      "regex": "^/api/meeting/tasks(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/meeting/tasks(?:/)?$"
+    },
+    {
+      "page": "/api/meeting/transcript",
+      "regex": "^/api/meeting/transcript(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/meeting/transcript(?:/)?$"
+    },
+    {
+      "page": "/api/meeting/visual-memory",
+      "regex": "^/api/meeting/visual\\-memory(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/meeting/visual\\-memory(?:/)?$"
+    },
+    {
+      "page": "/api/meetings",
+      "regex": "^/api/meetings(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/meetings(?:/)?$"
+    },
+    {
+      "page": "/api/notifications",
+      "regex": "^/api/notifications(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/notifications(?:/)?$"
+    },
+    {
+      "page": "/api/organizations",
+      "regex": "^/api/organizations(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/organizations(?:/)?$"
+    },
+    {
+      "page": "/complete-profile",
+      "regex": "^/complete\\-profile(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/complete\\-profile(?:/)?$"
+    },
+    {
+      "page": "/dashboard",
+      "regex": "^/dashboard(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/dashboard(?:/)?$"
+    },
+    {
+      "page": "/dashboard/chat",
+      "regex": "^/dashboard/chat(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/dashboard/chat(?:/)?$"
+    },
+    {
+      "page": "/dashboard/memory-test",
+      "regex": "^/dashboard/memory\\-test(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/dashboard/memory\\-test(?:/)?$"
+    },
+    {
+      "page": "/dashboard/settings",
+      "regex": "^/dashboard/settings(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/dashboard/settings(?:/)?$"
+    },
+    {
+      "page": "/favicon.ico",
+      "regex": "^/favicon\\.ico(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/favicon\\.ico(?:/)?$"
+    },
+    {
+      "page": "/forgot-password",
+      "regex": "^/forgot\\-password(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/forgot\\-password(?:/)?$"
+    },
+    {
+      "page": "/login",
+      "regex": "^/login(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/login(?:/)?$"
+    },
+    {
+      "page": "/onboarding",
+      "regex": "^/onboarding(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/onboarding(?:/)?$"
+    },
+    {
+      "page": "/register",
+      "regex": "^/register(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/register(?:/)?$"
+    },
+    {
+      "page": "/reset-password",
+      "regex": "^/reset\\-password(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/reset\\-password(?:/)?$"
+    },
+    {
+      "page": "/verify-email",
+      "regex": "^/verify\\-email(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/verify\\-email(?:/)?$"
+    }
+  ],
+  "dataRoutes": [],
+  "rsc": {
+    "header": "rsc",
+    "varyHeader": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+    "prefetchHeader": "next-router-prefetch",
+    "didPostponeHeader": "x-nextjs-postponed",
+    "contentTypeHeader": "text/x-component",
+    "suffix": ".rsc",
+    "prefetchSegmentHeader": "next-router-segment-prefetch",
+    "prefetchSegmentSuffix": ".segment.rsc",
+    "prefetchSegmentDirSuffix": ".segments",
+    "clientParamParsing": false,
+    "dynamicRSCPrerender": false
+  },
+  "rewriteHeaders": {
+    "pathHeader": "x-nextjs-rewritten-path",
+    "queryHeader": "x-nextjs-rewritten-query"
+  }
+}

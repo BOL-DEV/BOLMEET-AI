@@ -1,0 +1,3 @@
+{
+  "/join/[meetingCode]/page": "app/join/[meetingCode]/page.js"
+}

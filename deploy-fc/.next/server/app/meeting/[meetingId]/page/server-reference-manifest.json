@@ -1,0 +1,41 @@
+{
+  "node": {
+    "40f66f36df92e73e68aec835865d97eae7bfc549d0": {
+      "workers": {
+        "app/meeting/[meetingId]/page": {
+          "moduleId": 82971,
+          "async": false,
+          "exportedName": "startMeetingAction",
+          "filename": "features/meetings/actions.ts"
+        }
+      },
+      "exportedName": "startMeetingAction",
+      "filename": "features/meetings/actions.ts"
+    },
+    "409b2f91363d0d913d0be3c5bc571755ab8b5e5f7f": {
+      "workers": {
+        "app/meeting/[meetingId]/page": {
+          "moduleId": 82971,
+          "async": false,
+          "exportedName": "leaveMeetingAction",
+          "filename": "features/meetings/actions.ts"
+        }
+      },
+      "exportedName": "leaveMeetingAction",
+      "filename": "features/meetings/actions.ts"
+    },
+    "704a2fe7ba469c7721bc9b19f49a5c343d04b035f4": {
+      "workers": {
+        "app/meeting/[meetingId]/page": {
+          "moduleId": 82971,
+          "async": false,
+          "exportedName": "recordMeetingEventAction",
+          "filename": "features/meetings/actions.ts"
+        }
+      },
+      "exportedName": "recordMeetingEventAction",
+      "filename": "features/meetings/actions.ts"
+    }
+  },
+  "edge": {}
+}

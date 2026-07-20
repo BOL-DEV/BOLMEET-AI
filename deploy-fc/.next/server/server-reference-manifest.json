@@ -1,0 +1,66 @@
+{
+  "node": {
+    "780e7382d20ea82d57f98529a1769174bf32aabd41": {
+      "workers": {
+        "app/(dashboard)/dashboard/page": {
+          "moduleId": 21280,
+          "async": false,
+          "exportedName": "createMeetingAction",
+          "filename": "features/meetings/actions.ts"
+        }
+      },
+      "filename": "features/meetings/actions.ts",
+      "exportedName": "createMeetingAction"
+    },
+    "6089e0d86107bdc57edc437985348530a8b0360971": {
+      "workers": {
+        "app/join/[meetingCode]/page": {
+          "moduleId": 61503,
+          "async": false,
+          "exportedName": "joinMeetingAction",
+          "filename": "features/meetings/actions.ts"
+        }
+      },
+      "filename": "features/meetings/actions.ts",
+      "exportedName": "joinMeetingAction"
+    },
+    "40f66f36df92e73e68aec835865d97eae7bfc549d0": {
+      "workers": {
+        "app/meeting/[meetingId]/page": {
+          "moduleId": 82971,
+          "async": false,
+          "exportedName": "startMeetingAction",
+          "filename": "features/meetings/actions.ts"
+        }
+      },
+      "filename": "features/meetings/actions.ts",
+      "exportedName": "startMeetingAction"
+    },
+    "409b2f91363d0d913d0be3c5bc571755ab8b5e5f7f": {
+      "workers": {
+        "app/meeting/[meetingId]/page": {
+          "moduleId": 82971,
+          "async": false,
+          "exportedName": "leaveMeetingAction",
+          "filename": "features/meetings/actions.ts"
+        }
+      },
+      "filename": "features/meetings/actions.ts",
+      "exportedName": "leaveMeetingAction"
+    },
+    "704a2fe7ba469c7721bc9b19f49a5c343d04b035f4": {
+      "workers": {
+        "app/meeting/[meetingId]/page": {
+          "moduleId": 82971,
+          "async": false,
+          "exportedName": "recordMeetingEventAction",
+          "filename": "features/meetings/actions.ts"
+        }
+      },
+      "filename": "features/meetings/actions.ts",
+      "exportedName": "recordMeetingEventAction"
+    }
+  },
+  "edge": {},
+  "encryptionKey": "iZp4kaEHTcXDtrZhHpRvrk+EWgpEZMteHg5D9UXEqTo="
+}

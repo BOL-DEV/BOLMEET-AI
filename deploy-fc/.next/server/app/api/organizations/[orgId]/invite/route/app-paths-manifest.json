@@ -1,0 +1,3 @@
+{
+  "/api/organizations/[orgId]/invite/route": "app/api/organizations/[orgId]/invite/route.js"
+}

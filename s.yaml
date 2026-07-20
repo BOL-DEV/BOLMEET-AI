@@ -1,0 +1,46 @@
+# ------------------------------------
+#  BOLMEET AI - Serverless Devs Configuration for Alibaba Cloud Function Compute
+# ------------------------------------
+edition: 3.0.0
+name: bolmeet-ai
+access: default
+
+vars:
+  region: "ap-southeast-1" # Singapore region (best for international latency and DashScope access)
+  serviceName: "bolmeet-ai-service"
+
+resources:
+  bolmeet-backend:
+    component: fc3
+    props:
+      region: ${vars.region}
+      functionName: "bolmeet-backend"
+      handler: index.handler
+      runtime: custom.debian10
+      description: "BOLMEET AI Backend server on Function Compute"
+      timeout: 60
+      memorySize: 512
+      cpu: 0.5
+      diskSize: 512
+      environmentVariables:
+        NODE_ENV: production
+        PORT: "9000"
+      code: ./deploy-fc
+      customRuntimeConfig:
+        command:
+          - bash
+        args:
+          - bootstrap
+      triggers:
+        - triggerName: httpTrigger
+          triggerType: http
+          triggerConfig:
+            authType: anonymous
+            methods:
+              - GET
+              - POST
+              - PUT
+              - DELETE
+              - PATCH
+              - HEAD
+              - OPTIONS

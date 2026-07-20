@@ -1,0 +1,3 @@
+{
+  "/api/meeting/slack/route": "app/api/meeting/slack/route.js"
+}

@@ -1,0 +1,17 @@
+{
+  "node": {
+    "780e7382d20ea82d57f98529a1769174bf32aabd41": {
+      "workers": {
+        "app/(dashboard)/dashboard/page": {
+          "moduleId": 21280,
+          "async": false,
+          "exportedName": "createMeetingAction",
+          "filename": "features/meetings/actions.ts"
+        }
+      },
+      "exportedName": "createMeetingAction",
+      "filename": "features/meetings/actions.ts"
+    }
+  },
+  "edge": {}
+}

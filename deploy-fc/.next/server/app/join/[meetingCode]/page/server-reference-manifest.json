@@ -1,0 +1,17 @@
+{
+  "node": {
+    "6089e0d86107bdc57edc437985348530a8b0360971": {
+      "workers": {
+        "app/join/[meetingCode]/page": {
+          "moduleId": 61503,
+          "async": false,
+          "exportedName": "joinMeetingAction",
+          "filename": "features/meetings/actions.ts"
+        }
+      },
+      "exportedName": "joinMeetingAction",
+      "filename": "features/meetings/actions.ts"
+    }
+  },
+  "edge": {}
+}
