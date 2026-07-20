@@ -36,15 +36,6 @@ export default function LandingPage() {
   const [isJoinOpen, setIsJoinOpen] = React.useState(false);
   const [meetingCode, setMeetingCode] = React.useState("");
 
-  if (status === "authenticated") {
-    return (
-      <div className="min-h-screen bg-[#070709] flex flex-col items-center justify-center font-sans">
-        <div className="w-8 h-8 rounded-full border-2 border-emerald-500 border-t-transparent animate-spin mb-3" />
-        <div className="text-zinc-400 text-xs tracking-wide">Entering workspace...</div>
-      </div>
-    );
-  }
-
   // Simulated AI Transcript Typing states for Landing Page micro-interactions
   const [activeTab, setActiveTab] = React.useState<"transcript" | "decisions" | "tasks">("transcript");
   const [simulatedTranscripts, setSimulatedTranscripts] = React.useState([
@@ -72,6 +63,15 @@ export default function LandingPage() {
       router.push(`/join/${meetingCode.trim()}`);
     }
   };
+
+  if (status === "authenticated") {
+    return (
+      <div className="min-h-screen bg-[#070709] flex flex-col items-center justify-center font-sans">
+        <div className="w-8 h-8 rounded-full border-2 border-emerald-500 border-t-transparent animate-spin mb-3" />
+        <div className="text-zinc-400 text-xs tracking-wide">Entering workspace...</div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#070709] text-zinc-100 flex flex-col font-sans selection:bg-emerald-500/30 selection:text-emerald-400 relative overflow-hidden">

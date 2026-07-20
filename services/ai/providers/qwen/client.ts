@@ -8,12 +8,12 @@ export class QwenProvider implements AIProvider {
   private fallbackApiKey: string = "";
 
   constructor() {
-    const qwenKey = process.env.QWEN_API_KEY || "";
-    this.fallbackApiKey = process.env.GEMINI_API_KEY || "";
+    const qwenKey = (process.env.QWEN_API_KEY || "").trim();
+    this.fallbackApiKey = (process.env.GEMINI_API_KEY || "").trim();
 
     if (qwenKey) {
       this.apiKey = qwenKey;
-      this.baseUrl = process.env.QWEN_BASE_URL || "https://dashscope.aliyuncs.com/compatible-mode/v1";
+      this.baseUrl = process.env.QWEN_BASE_URL || "https://dashscope-intl.aliyuncs.com/compatible-mode/v1";
       this.defaultModel = process.env.QWEN_REASONING_MODEL || "qwen-plus";
       this.isGeminiFallback = false;
       console.log(`[QwenProvider] Initialized active Qwen client on model: ${this.defaultModel}`);
@@ -74,7 +74,7 @@ export class QwenProvider implements AIProvider {
           Authorization: `Bearer ${this.apiKey}`,
         },
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(8000), // 8 seconds timeout limit to trigger self-healing fallback quickly
+        signal: AbortSignal.timeout(30000), // 30 seconds timeout limit to allow stable completions
       });
 
       if (!res.ok) {
@@ -135,7 +135,7 @@ export class QwenProvider implements AIProvider {
           Authorization: `Bearer ${this.apiKey}`,
         },
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(8000),
+        signal: AbortSignal.timeout(30000),
       });
 
       if (!res.ok) {
@@ -174,7 +174,7 @@ export class QwenProvider implements AIProvider {
           Authorization: `Bearer ${this.apiKey}`,
         },
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(8000),
+        signal: AbortSignal.timeout(30000),
       });
 
       if (!res.ok) {
@@ -261,9 +261,7 @@ export class QwenProvider implements AIProvider {
       const body = {
         model,
         input: text,
-        parameters: {
-          dimension: 768
-        }
+        dimensions: 768,
       };
 
       const res = await fetch(url, {
@@ -273,7 +271,7 @@ export class QwenProvider implements AIProvider {
           Authorization: `Bearer ${this.apiKey}`,
         },
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(6000),
+        signal: AbortSignal.timeout(30000),
       });
 
       if (!res.ok) {

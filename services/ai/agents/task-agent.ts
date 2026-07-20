@@ -4,6 +4,10 @@ import { TASK_SYSTEM_INSTRUCTION, buildTaskUserPrompt } from "../prompts/task-pr
 import { cleanAndParseJSON } from "../utils";
 import { generateAndSaveCollaboration } from "./collaboration-agent";
 
+import { QwenProvider } from "../providers/qwen/client";
+
+const qwen = new QwenProvider();
+
 export interface ExtractedTask {
   title: string;
   description: string;
@@ -13,54 +17,22 @@ export interface ExtractedTask {
 }
 
 /**
- * Sends meeting context (transcripts, reports, decisions) to the Gemini model and returns a list of tasks.
+ * Sends meeting context (transcripts, reports, decisions) to Qwen (with self-healing Gemini fallback) and returns a list of tasks.
  */
 export async function generateMeetingTasks(context: any): Promise<ExtractedTask[]> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    throw new Error("GEMINI_API_KEY is not configured in environment variables");
-  }
-
   const userPrompt = buildTaskUserPrompt(context);
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=${apiKey}`;
 
-  console.log(`[Task Agent] Extracting action items for meeting "${context.title}" (${context.meetingId})...`);
+  console.log(`[Task Agent] Extracting action items via Qwen for meeting "${context.title}" (${context.meetingId})...`);
 
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      contents: [
-        {
-          parts: [
-            { text: userPrompt },
-          ],
-        },
-      ],
-      systemInstruction: {
-        parts: [
-          { text: TASK_SYSTEM_INSTRUCTION },
-        ],
-      },
-      generationConfig: {
-        responseMimeType: "application/json",
-      },
-    }),
+  const textOutput = await qwen.chat([
+    { role: "system", content: TASK_SYSTEM_INSTRUCTION },
+    { role: "user", content: userPrompt }
+  ], {
+    responseMimeType: "application/json"
   });
 
-  if (!response.ok) {
-    const errorText = await response.text();
-    console.error("[Task Agent] Gemini API request failed:", errorText);
-    throw new Error(`Gemini API request failed: ${errorText}`);
-  }
-
-  const data = await response.json();
-  const textOutput = data.candidates?.[0]?.content?.parts?.[0]?.text;
-
   if (!textOutput) {
-    throw new Error("No task candidate text returned from Gemini API");
+    throw new Error("No task candidate text returned from Qwen API");
   }
 
   try {
@@ -76,7 +48,7 @@ export async function generateMeetingTasks(context: any): Promise<ExtractedTask[
     }));
   } catch (error) {
     console.error("[Task Agent] Failed to parse candidate JSON output:", textOutput);
-    throw new Error("Failed to parse structured JSON tasks from Gemini Agent");
+    throw new Error("Failed to parse structured JSON tasks from Qwen Agent");
   }
 }
 

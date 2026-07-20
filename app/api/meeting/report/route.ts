@@ -36,6 +36,11 @@ export async function GET(req: NextRequest) {
         );
       }
 
+      // Trigger report generation in the background so it compiles while the client polls
+      generateAndSaveReport(meetingId).catch((err) => {
+        console.error(`[Background Report Gen] Async compilation failed for meeting ${meetingId}:`, err);
+      });
+
       // Meeting is concluded but report isn't generated yet (or is currently generating in the background)
       return NextResponse.json({
         status: "generating",

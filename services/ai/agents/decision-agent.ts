@@ -4,6 +4,10 @@ import { DECISION_SYSTEM_INSTRUCTION, buildDecisionUserPrompt } from "../prompts
 import { cleanAndParseJSON } from "../utils";
 import { generateAndSaveTasks } from "./task-agent";
 
+import { QwenProvider } from "../providers/qwen/client";
+
+const qwen = new QwenProvider();
+
 export interface ExtractedDecision {
   decision: string;
   context: string;
@@ -13,54 +17,22 @@ export interface ExtractedDecision {
 }
 
 /**
- * Sends meeting context (including transcripts and reports) to the Gemini model and returns a list of decisions.
+ * Sends meeting context (including transcripts and reports) to Qwen (with self-healing Gemini fallback) and returns a list of decisions.
  */
 export async function generateMeetingDecisions(context: any): Promise<ExtractedDecision[]> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    throw new Error("GEMINI_API_KEY is not configured in environment variables");
-  }
-
   const userPrompt = buildDecisionUserPrompt(context);
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=${apiKey}`;
 
-  console.log(`[Decision Agent] Extracting decisions for meeting "${context.title}" (${context.meetingId})...`);
+  console.log(`[Decision Agent] Extracting decisions via Qwen for meeting "${context.title}" (${context.meetingId})...`);
 
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      contents: [
-        {
-          parts: [
-            { text: userPrompt },
-          ],
-        },
-      ],
-      systemInstruction: {
-        parts: [
-          { text: DECISION_SYSTEM_INSTRUCTION },
-        ],
-      },
-      generationConfig: {
-        responseMimeType: "application/json",
-      },
-    }),
+  const textOutput = await qwen.chat([
+    { role: "system", content: DECISION_SYSTEM_INSTRUCTION },
+    { role: "user", content: userPrompt }
+  ], {
+    responseMimeType: "application/json"
   });
 
-  if (!response.ok) {
-    const errorText = await response.text();
-    console.error("[Decision Agent] Gemini API request failed:", errorText);
-    throw new Error(`Gemini API request failed: ${errorText}`);
-  }
-
-  const data = await response.json();
-  const textOutput = data.candidates?.[0]?.content?.parts?.[0]?.text;
-
   if (!textOutput) {
-    throw new Error("No decision candidate text returned from Gemini API");
+    throw new Error("No decision candidate text returned from Qwen API");
   }
 
   try {
@@ -76,7 +48,7 @@ export async function generateMeetingDecisions(context: any): Promise<ExtractedD
     }));
   } catch (error) {
     console.error("[Decision Agent] Failed to parse candidate JSON output:", textOutput);
-    throw new Error("Failed to parse structured JSON decisions from Gemini Agent");
+    throw new Error("Failed to parse structured JSON decisions from Qwen Agent");
   }
 }
 

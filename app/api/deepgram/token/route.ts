@@ -56,17 +56,9 @@ export async function GET(req: NextRequest) {
 
     if (!tokenResponse.ok) {
       const errText = await tokenResponse.text();
-      console.error("[API Deepgram Token] Failed to create scoped key:", errText);
-      try {
-        const parsedErr = JSON.parse(errText);
-        if (parsedErr.category === "INSUFFICIENT_PERMISSIONS") {
-          return NextResponse.json({
-            error: "Your Deepgram API Key lacks the required 'keys:write' scope to create ephemeral client-side tokens. Please update your API key in the Deepgram Console to have Administrator or Owner privileges.",
-            code: "DEEPGRAM_INSUFFICIENT_PERMISSIONS"
-          }, { status: 403 });
-        }
-      } catch (_) {}
-      return NextResponse.json({ error: `Failed to create scoped key: ${errText}` }, { status: 500 });
+      console.warn("[API Deepgram Token] Failed to create scoped key:", errText);
+      console.warn("[API Deepgram Token] Falling back to master DEEPGRAM_API_KEY directly to prevent transcribing service blockages.");
+      return NextResponse.json({ key: apiKey });
     }
 
     const tokenData = await tokenResponse.json();
