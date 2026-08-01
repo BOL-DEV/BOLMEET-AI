@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { AIGateway } from "../gateway/ai-gateway";
 
 export interface LinkedInsightResult {
   linkedInsight: string;
@@ -69,17 +70,7 @@ export async function linkVisualWithTranscript(
       .map((t) => `${t.speakerName}: "${t.content}"`)
       .join("\n");
 
-    // 3. Query Gemini to link visual description with transcript dialog
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
-      // Mock correlation helper
-      const lastLine = matchedTranscripts[matchedTranscripts.length - 1]?.content || "";
-      return {
-        linkedInsight: `Demonstrated: "${visualDescription.slice(0, 70)}..." directly matching the discussion around "${lastLine.slice(0, 50)}...".`,
-        matchedTranscripts,
-      };
-    }
-
+    // 3. Query AI Gateway to link visual description with transcript dialog
     const prompt = `You are a meeting context correlation assistant. Connect visual slide contents with spoken transcripts.
 Visual Description:
 "${visualDescription}"
@@ -94,20 +85,13 @@ Provide a single concise sentence (max 25 words) linking the visual context with
 Example: "The presenter showed a system database schema diagram while the team discussed PostgreSQL tables and prisma migrations."
 Return the concise sentence text directly. Do not wrap in markdown or quotes.`;
 
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=${apiKey}`;
-
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-      }),
-    });
-
     let linkedInsight = "";
-    if (res.ok) {
-      const data = await res.json();
-      linkedInsight = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
+    try {
+      const gateway = AIGateway.getInstance();
+      const response = await gateway.generate(prompt);
+      linkedInsight = response.text?.trim() || "";
+    } catch (err) {
+      console.warn("[Context Linker] AI Gateway generation failed:", err);
     }
 
     if (!linkedInsight) {

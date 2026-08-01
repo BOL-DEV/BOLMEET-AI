@@ -7,17 +7,38 @@ import {
   useParticipantInfo, 
   useTrackRefContext 
 } from "@livekit/components-react";
-import { Mic, MicOff, Volume2 } from "lucide-react";
+import { Mic, MicOff, Volume2, VolumeX } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface ParticipantTileProps {
   participant: Participant;
   isLocal?: boolean;
+  isHandRaised?: boolean;
 }
 
-export function ParticipantTile({ participant, isLocal = false }: ParticipantTileProps) {
+export function ParticipantTile({ participant, isLocal = false, isHandRaised = false }: ParticipantTileProps) {
   const { identity, name, metadata } = useParticipantInfo({ participant });
   const isSpeaking = participant.isSpeaking;
+
+  const [isLocallyMuted, setIsLocallyMuted] = React.useState(false);
+
+  // Apply volume settings and listen for new track subscriptions
+  React.useEffect(() => {
+    const applyVolume = () => {
+      participant.audioTrackPublications.forEach((pub) => {
+        if (pub.track && typeof (pub.track as any).setVolume === "function") {
+          (pub.track as any).setVolume(isLocallyMuted ? 0.0 : 1.0);
+        }
+      });
+    };
+
+    applyVolume();
+
+    participant.on("trackSubscribed", applyVolume);
+    return () => {
+      participant.off("trackSubscribed", applyVolume);
+    };
+  }, [participant, isLocallyMuted]);
   
   // Track camera and microphone publications
   const cameraPublication = participant.getTrackPublication(Track.Source.Camera);
@@ -67,8 +88,14 @@ export function ParticipantTile({ participant, isLocal = false }: ParticipantTil
           {isLocal ? "You" : "Participant"}
         </span>
         
-        <div className="flex items-center space-x-1">
-          {isSpeaking && !isMuted && (
+        <div className="flex items-center space-x-1.5">
+          {isHandRaised && (
+            <span className="p-1 px-1.5 rounded-md bg-amber-500/20 text-amber-400 border border-amber-500/30 text-3xs font-bold animate-bounce flex items-center gap-1 select-none">
+              <span>✋</span>
+              <span className="hidden sm:inline">Hand Raised</span>
+            </span>
+          )}
+          {isSpeaking && !isMuted && !isLocallyMuted && (
             <span className="p-1 rounded-md bg-emerald-950/20 text-emerald-400 animate-pulse">
               <Volume2 className="w-3.5 h-3.5" />
             </span>
@@ -79,6 +106,23 @@ export function ParticipantTile({ participant, isLocal = false }: ParticipantTil
           )}>
             {isMuted ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
           </span>
+          {!isLocal && (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                setIsLocallyMuted(!isLocallyMuted);
+              }}
+              className={cn(
+                "p-1 rounded-md transition-all duration-150 backdrop-blur active:scale-90 border",
+                isLocallyMuted
+                  ? "bg-rose-950/40 border-rose-900/60 text-rose-400"
+                  : "bg-secondary/80 border-border/40 text-muted-foreground hover:bg-secondary hover:text-foreground"
+              )}
+              title={isLocallyMuted ? "Unmute participant" : "Mute participant"}
+            >
+              {isLocallyMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+            </button>
+          )}
         </div>
       </div>
 

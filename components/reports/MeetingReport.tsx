@@ -12,7 +12,8 @@ import {
   Eye, 
   ArrowLeft,
   Calendar,
-  Users
+  Users,
+  FileDown
 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -45,6 +46,34 @@ export function MeetingReport({ meetingId, meetingTitle = "Meeting Room", isSign
   const [isRegenerating, setIsRegenerating] = React.useState(false);
   const [activeTab, setActiveTab] = React.useState<"summary" | "decisions" | "tasks" | "collaboration">("summary");
   const [decisionKey, setDecisionKey] = React.useState(0);
+  const [exportingFormat, setExportingFormat] = React.useState<"markdown" | "pdf" | "docx" | null>(null);
+
+  const handleDownloadExport = async (format: "markdown" | "pdf" | "docx") => {
+    setExportingFormat(format);
+    try {
+      const res = await fetch("/api/meeting/export", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ meetingId, format }),
+      });
+
+      if (!res.ok) {
+        throw new Error("Failed to generate export file");
+      }
+
+      const data = await res.json();
+      if (data.signedUrl) {
+        window.open(data.signedUrl, "_blank");
+      } else {
+        throw new Error("Signed URL not returned from export engine");
+      }
+    } catch (err: any) {
+      console.error("[DownloadExport] Error:", err);
+      alert(err.message || "Failed to download summary file.");
+    } finally {
+      setExportingFormat(null);
+    }
+  };
 
   const fetchReport = React.useCallback(async (isSilent = false) => {
     if (!isSilent) {
@@ -224,14 +253,46 @@ export function MeetingReport({ meetingId, meetingTitle = "Meeting Room", isSign
           </div>
         </div>
 
-        <Button
-          variant="outline"
-          onClick={() => router.push(isSignedIn ? "/dashboard" : "/")}
-          className="border-border text-foreground/80 hover:bg-secondary flex items-center space-x-1.5 shrink-0"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" />
-          <span>Exit to Workspace</span>
-        </Button>
+        <div className="flex flex-wrap gap-2 shrink-0">
+          <Button
+            variant="outline"
+            onClick={() => handleDownloadExport("markdown")}
+            disabled={exportingFormat !== null}
+            className="border-border text-foreground/80 hover:bg-secondary flex items-center space-x-1.5 text-2xs"
+          >
+            {exportingFormat === "markdown" ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileDown className="w-3.5 h-3.5 text-zinc-500" />}
+            <span>Export MD</span>
+          </Button>
+
+          <Button
+            variant="outline"
+            onClick={() => handleDownloadExport("pdf")}
+            disabled={exportingFormat !== null}
+            className="border-border text-foreground/80 hover:bg-secondary flex items-center space-x-1.5 text-2xs"
+          >
+            {exportingFormat === "pdf" ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileDown className="w-3.5 h-3.5 text-red-400" />}
+            <span>Export PDF</span>
+          </Button>
+
+          <Button
+            variant="outline"
+            onClick={() => handleDownloadExport("docx")}
+            disabled={exportingFormat !== null}
+            className="border-border text-foreground/80 hover:bg-secondary flex items-center space-x-1.5 text-2xs"
+          >
+            {exportingFormat === "docx" ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileDown className="w-3.5 h-3.5 text-blue-400" />}
+            <span>Export DOCX</span>
+          </Button>
+
+          <Button
+            variant="outline"
+            onClick={() => router.push(isSignedIn ? "/dashboard" : "/")}
+            className="border-border text-foreground/80 hover:bg-secondary flex items-center space-x-1.5"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Exit to Workspace</span>
+          </Button>
+        </div>
       </div>
 
       {/* Tab Controls */}

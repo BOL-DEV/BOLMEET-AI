@@ -3,6 +3,7 @@ import { buildMeetingReportContext } from "../context/meeting-context";
 import { REPORT_SYSTEM_INSTRUCTION, buildReportUserPrompt } from "../prompts/report-prompt";
 import { generateAndSaveDecisions } from "./decision-agent";
 import { cleanAndParseJSON } from "../utils";
+import { AIGateway } from "../gateway/ai-gateway";
 
 export interface GeneratedReport {
   summary: string;
@@ -12,54 +13,22 @@ export interface GeneratedReport {
 }
 
 /**
- * Sends meeting context to Gemini API (gemini-3.5-flash) and returns a structured report in JSON format.
+ * Sends meeting context to the AI Gateway and returns a structured report in JSON format.
  */
 export async function generateMeetingReport(context: any): Promise<GeneratedReport> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    throw new Error("GEMINI_API_KEY is not configured in environment variables");
-  }
-
   const userPrompt = buildReportUserPrompt(context);
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=${apiKey}`;
+  console.log(`[Report Agent] Generating report via AI Gateway for meeting "${context.title}" (${context.meetingId})...`);
 
-  console.log(`[Report Agent] Generating report for meeting "${context.title}" (${context.meetingId})...`);
-
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      contents: [
-        {
-          parts: [
-            { text: userPrompt },
-          ],
-        },
-      ],
-      systemInstruction: {
-        parts: [
-          { text: REPORT_SYSTEM_INSTRUCTION },
-        ],
-      },
-      generationConfig: {
-        responseMimeType: "application/json",
-      },
-    }),
+  const gateway = AIGateway.getInstance();
+  const response = await gateway.generate(userPrompt, {
+    systemInstruction: REPORT_SYSTEM_INSTRUCTION,
+    responseMimeType: "application/json",
   });
 
-  if (!response.ok) {
-    const errorText = await response.text();
-    console.error("[Report Agent] Gemini API request failed:", errorText);
-    throw new Error(`Gemini API request failed: ${errorText}`);
-  }
-
-  const data = await response.json();
-  const textOutput = data.candidates?.[0]?.content?.parts?.[0]?.text;
+  const textOutput = response.text;
 
   if (!textOutput) {
-    throw new Error("No report candidate text returned from Gemini API");
+    throw new Error("No report text output returned from AI Gateway");
   }
 
   try {

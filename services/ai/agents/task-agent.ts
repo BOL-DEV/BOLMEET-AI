@@ -3,6 +3,7 @@ import { buildMeetingReportContext } from "../context/meeting-context";
 import { TASK_SYSTEM_INSTRUCTION, buildTaskUserPrompt } from "../prompts/task-prompt";
 import { cleanAndParseJSON } from "../utils";
 import { generateAndSaveCollaboration } from "./collaboration-agent";
+import { AIGateway } from "../gateway/ai-gateway";
 
 export interface ExtractedTask {
   title: string;
@@ -13,54 +14,22 @@ export interface ExtractedTask {
 }
 
 /**
- * Sends meeting context (transcripts, reports, decisions) to the Gemini model and returns a list of tasks.
+ * Sends meeting context (transcripts, reports, decisions) to the AI Gateway and returns a list of tasks.
  */
 export async function generateMeetingTasks(context: any): Promise<ExtractedTask[]> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    throw new Error("GEMINI_API_KEY is not configured in environment variables");
-  }
-
   const userPrompt = buildTaskUserPrompt(context);
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=${apiKey}`;
+  console.log(`[Task Agent] Extracting action items via AI Gateway for meeting "${context.title}" (${context.meetingId})...`);
 
-  console.log(`[Task Agent] Extracting action items for meeting "${context.title}" (${context.meetingId})...`);
-
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      contents: [
-        {
-          parts: [
-            { text: userPrompt },
-          ],
-        },
-      ],
-      systemInstruction: {
-        parts: [
-          { text: TASK_SYSTEM_INSTRUCTION },
-        ],
-      },
-      generationConfig: {
-        responseMimeType: "application/json",
-      },
-    }),
+  const gateway = AIGateway.getInstance();
+  const response = await gateway.generate(userPrompt, {
+    systemInstruction: TASK_SYSTEM_INSTRUCTION,
+    responseMimeType: "application/json",
   });
 
-  if (!response.ok) {
-    const errorText = await response.text();
-    console.error("[Task Agent] Gemini API request failed:", errorText);
-    throw new Error(`Gemini API request failed: ${errorText}`);
-  }
-
-  const data = await response.json();
-  const textOutput = data.candidates?.[0]?.content?.parts?.[0]?.text;
+  const textOutput = response.text;
 
   if (!textOutput) {
-    throw new Error("No task candidate text returned from Gemini API");
+    throw new Error("No task candidate text returned from AI Gateway");
   }
 
   try {
@@ -76,7 +45,7 @@ export async function generateMeetingTasks(context: any): Promise<ExtractedTask[
     }));
   } catch (error) {
     console.error("[Task Agent] Failed to parse candidate JSON output:", textOutput);
-    throw new Error("Failed to parse structured JSON tasks from Gemini Agent");
+    throw new Error("Failed to parse structured JSON tasks from AI Agent");
   }
 }
 

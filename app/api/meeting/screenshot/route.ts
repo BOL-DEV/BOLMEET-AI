@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { uploadScreenshot } from "@/services/storage/screenshots";
+import { StorageGateway } from "@/services/storage/gateway/storage-gateway";
+import { StorageCategory } from "@/services/storage/gateway/types";
 import { analyzeScreenshot } from "@/services/ai/vision/screenshot-analyzer";
 import { analyzeShareScreenshot } from "@/services/ai/vision/vision-agent";
 import { linkVisualWithTranscript } from "@/services/ai/vision/context-linker";
@@ -33,11 +34,37 @@ export async function POST(req: NextRequest) {
     const arrayBuffer = await file.arrayBuffer();
     const imageBuffer = Buffer.from(arrayBuffer);
 
-    // 3. Upload to Supabase Storage screenshots bucket
     const fileName = `frame-${Date.now()}.jpg`;
-    const uploadResult = await uploadScreenshot(meetingId, fileName, imageBuffer);
 
-    // 4. Run legacy analyzeScreenshot
+    // 3. Pre-upload validation
+    try {
+      StorageGateway.validateUpload(fileName, imageBuffer, "screenshots");
+    } catch (valErr: any) {
+      return NextResponse.json({ error: valErr.message }, { status: 400 });
+    }
+
+    // 4. Upload to Backblaze Storage screenshots bucket via Storage Gateway
+    const orgId = meeting.organizationId || "default";
+    const objectKey = StorageGateway.generateKey(orgId, meetingId, "screenshots", fileName);
+    const bucketName = process.env.BACKBLAZE_BUCKET_NAME || "bolmeet-screenshots";
+
+    let uploadResult;
+    try {
+      uploadResult = await StorageGateway.getInstance().upload(
+        bucketName,
+        objectKey,
+        imageBuffer,
+        "image/jpeg"
+      );
+    } catch (uploadErr: any) {
+      console.error("[API Screenshot] Storage Gateway upload failed:", uploadErr);
+      return NextResponse.json(
+        { error: `Storage Gateway upload failed: ${uploadErr.message}` },
+        { status: 500 }
+      );
+    }
+
+    // 5. Run legacy analyzeScreenshot
     let legacyAnalysis = {
       description: "Visual analysis was bypassed or unavailable.",
       topics: [] as string[],
@@ -61,7 +88,7 @@ export async function POST(req: NextRequest) {
       };
     }
 
-    // 5. Run new multimodal Vision AI Agent
+    // 6. Run new multimodal Vision AI Agent
     let visionResult = {
       description: legacyAnalysis.description,
       extractedText: "Mock OCR: Visual text extraction bypassed.",
@@ -75,7 +102,7 @@ export async function POST(req: NextRequest) {
       console.error("[API Screenshot] New Vision Agent analysis failed:", newVisErr);
     }
 
-    // 6. Run new context linking tool
+    // 7. Run new context linking tool
     const now = new Date();
     const correlation = await linkVisualWithTranscript(
       meetingId,
@@ -84,57 +111,95 @@ export async function POST(req: NextRequest) {
       now
     );
 
-    // 7. Write database entries inside a transaction
-    const dbTransaction = await prisma.$transaction(async (tx) => {
-      const screenCapture = await tx.screenCapture.create({
-        data: {
-          meetingId,
-          imageUrl: uploadResult.imageUrl,
-          analysis: JSON.stringify(legacyAnalysis),
-        },
+    // 8. Write database entries inside a transaction
+    try {
+      const dbTransaction = await prisma.$transaction(async (tx) => {
+        const provider = process.env.DEFAULT_STORAGE_PROVIDER || "backblaze";
+
+        // Save metadata to StorageObject
+        await tx.storageObject.upsert({
+          where: { objectKey },
+          update: {
+            fileSize: imageBuffer.length,
+            mimeType: "image/jpeg",
+            fileName,
+            provider,
+            bucket: bucketName,
+          },
+          create: {
+            organizationId: orgId,
+            meetingId,
+            provider,
+            bucket: bucketName,
+            objectKey,
+            fileName,
+            mimeType: "image/jpeg",
+            fileSize: imageBuffer.length,
+            category: StorageCategory.SCREENSHOT,
+          },
+        });
+
+        const screenCapture = await tx.screenCapture.create({
+          data: {
+            meetingId,
+            imageUrl: uploadResult.publicUrl,
+            analysis: JSON.stringify(legacyAnalysis),
+          },
+        });
+
+        const visualContext = await tx.visualContext.create({
+          data: {
+            meetingId,
+            screenCaptureId: screenCapture.id,
+            description: legacyAnalysis.description,
+            topics: legacyAnalysis.topics,
+          },
+        });
+
+        const visualMemory = await tx.visualMemory.create({
+          data: {
+            meetingId,
+            imageUrl: uploadResult.publicUrl,
+            description: visionResult.description,
+            extractedText: visionResult.extractedText,
+            timestamp: now,
+          },
+        });
+
+        return { screenCapture, visualContext, visualMemory };
       });
 
-      const visualContext = await tx.visualContext.create({
-        data: {
-          meetingId,
-          screenCaptureId: screenCapture.id,
-          description: legacyAnalysis.description,
-          topics: legacyAnalysis.topics,
-        },
-      });
-
-      const visualMemory = await tx.visualMemory.create({
-        data: {
-          meetingId,
-          imageUrl: uploadResult.imageUrl,
-          description: visionResult.description,
+      return NextResponse.json({
+        success: true,
+        screenCapture: dbTransaction.screenCapture,
+        visualContext: {
+          ...dbTransaction.visualContext,
+          imageUrl: dbTransaction.screenCapture.imageUrl,
+          timestamp: dbTransaction.screenCapture.timestamp.toISOString(),
+          importantElements: legacyAnalysis.importantElements,
+          relatedDiscussion: legacyAnalysis.relatedDiscussion,
           extractedText: visionResult.extractedText,
-          timestamp: now,
+        },
+        visualMemory: {
+          ...dbTransaction.visualMemory,
+          visualType: visionResult.visualType,
+          confidence: visionResult.confidence,
+          linkedInsight: correlation.linkedInsight,
+          matchedTranscripts: correlation.matchedTranscripts,
         },
       });
+    } catch (err: any) {
+      console.error("[API Screenshot] Transaction write failed. Rolling back uploaded file:", err);
+      
+      // Rollback cleanup to prevent orphaned files in Backblaze
+      try {
+        await StorageGateway.getInstance().delete(bucketName, objectKey);
+      } catch (delErr) {
+        console.error("[API Screenshot] Rollback deletion failed:", delErr);
+      }
 
-      return { screenCapture, visualContext, visualMemory };
-    });
-
-    return NextResponse.json({
-      success: true,
-      screenCapture: dbTransaction.screenCapture,
-      visualContext: {
-        ...dbTransaction.visualContext,
-        imageUrl: dbTransaction.screenCapture.imageUrl,
-        timestamp: dbTransaction.screenCapture.timestamp.toISOString(),
-        importantElements: legacyAnalysis.importantElements,
-        relatedDiscussion: legacyAnalysis.relatedDiscussion,
-        extractedText: visionResult.extractedText,
-      },
-      visualMemory: {
-        ...dbTransaction.visualMemory,
-        visualType: visionResult.visualType,
-        confidence: visionResult.confidence,
-        linkedInsight: correlation.linkedInsight,
-        matchedTranscripts: correlation.matchedTranscripts,
-      },
-    });
+      return NextResponse.json({ error: `Database save failed: ${err.message}` }, { status: 500 });
+    }
   } catch (err: any) {
     console.error("API meeting screenshot error: ", err);
     return NextResponse.json({ error: err.message || "Failed to process screenshot context" }, { status: 500 });

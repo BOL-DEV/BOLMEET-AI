@@ -1,5 +1,6 @@
 import { Buffer } from "buffer";
 import { SCREENSHOT_ANALYSIS_SYSTEM_INSTRUCTION, buildUserPrompt } from "./prompts";
+import { AIGateway } from "../gateway/ai-gateway";
 
 export interface VisionAnalysisResult {
   description: string;
@@ -9,7 +10,7 @@ export interface VisionAnalysisResult {
 }
 
 /**
- * Sends a screenshot buffer and recent transcript context to Gemini 1.5 Flash
+ * Sends a screenshot buffer and recent transcript context to the AI Gateway
  * and returns structured JSON analysis of the slide/dashboard/screen share visual-verbal state.
  */
 export async function analyzeScreenshot(
@@ -17,58 +18,20 @@ export async function analyzeScreenshot(
   transcriptContext: string,
   imageBuffer: Buffer
 ): Promise<VisionAnalysisResult> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    throw new Error("GEMINI_API_KEY is not configured in environment variables");
-  }
-
-  const base64Image = imageBuffer.toString("base64");
   const userPrompt = buildUserPrompt(meetingTitle, transcriptContext);
+  const promptText = `${SCREENSHOT_ANALYSIS_SYSTEM_INSTRUCTION}\n\n${userPrompt}`;
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=${apiKey}`;
+  console.log(`[Vision Service] Sending vision request to AI Gateway for meeting context: "${meetingTitle}"`);
 
-  console.log(`[Vision Service] Sending request to Gemini for meeting context: "${meetingTitle}"`);
-
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      contents: [
-        {
-          parts: [
-            { text: userPrompt },
-            {
-              inlineData: {
-                mimeType: "image/jpeg",
-                data: base64Image,
-              },
-            },
-          ],
-        },
-      ],
-      systemInstruction: {
-        parts: [
-          { text: SCREENSHOT_ANALYSIS_SYSTEM_INSTRUCTION },
-        ],
-      },
-      generationConfig: {
-        responseMimeType: "application/json",
-      },
-    }),
+  const gateway = AIGateway.getInstance();
+  const response = await gateway.vision(imageBuffer, promptText, {
+    mimeType: "image/jpeg",
   });
 
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`Gemini Vision API request failed: ${errorText}`);
-  }
-
-  const data = await response.json();
-  const textOutput = data.candidates?.[0]?.content?.parts?.[0]?.text;
+  const textOutput = response.text;
 
   if (!textOutput) {
-    throw new Error("No analysis candidate text returned from Gemini Vision model");
+    throw new Error("No analysis text output returned from AI Gateway");
   }
 
   try {

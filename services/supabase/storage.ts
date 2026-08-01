@@ -1,7 +1,5 @@
-/**
- * BOLMEET AI - Supabase Storage wrapper for screenshot & files upload.
- * Placeholder file to be implemented in a future phase.
- */
+import { Buffer } from "buffer";
+import { StorageGateway } from "../storage/gateway/storage-gateway";
 
 export interface UploadResult {
   path: string;
@@ -9,7 +7,7 @@ export interface UploadResult {
 }
 
 /**
- * Uploads a meeting screenshot or file buffer to Supabase Storage.
+ * Uploads a meeting screenshot or file buffer to the Storage Gateway.
  * @param bucket Storage bucket name (e.g. "screenshots")
  * @param path Destination path inside bucket (e.g. "meeting-id/120938.png")
  * @param fileBuffer File contents buffer
@@ -20,20 +18,14 @@ export async function uploadToStorage(
   fileBuffer: Buffer,
   contentType = "image/png"
 ): Promise<UploadResult> {
-  console.log(`[Supabase Storage Service] Uploading asset to bucket: ${bucket}, path: ${path}`);
-  
-  // Implementation will use `@supabase/supabase-js` storage API client
-  const publicUrl = `https://your-project.supabase.co/storage/v1/object/public/${bucket}/${path}`;
-  
-  return {
-    path,
-    publicUrl,
-  };
+  console.log(`[Storage Wrapper] Uploading asset to bucket: ${bucket}, path: ${path}`);
+  return await StorageGateway.getInstance().upload(bucket, path, fileBuffer, contentType);
 }
 
 /**
- * Deletes an asset from a Supabase Storage bucket.
+ * Deletes an asset from a Storage Gateway bucket.
  */
 export async function deleteFromStorage(bucket: string, path: string): Promise<void> {
-  console.log(`[Supabase Storage Service] Deleting asset from bucket: ${bucket}, path: ${path}`);
+  console.log(`[Storage Wrapper] Deleting asset from bucket: ${bucket}, path: ${path}`);
+  await StorageGateway.getInstance().delete(bucket, path);
 }

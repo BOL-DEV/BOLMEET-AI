@@ -169,20 +169,18 @@ export default function LiveMeetingRoom() {
     }
   };
 
-  const handleLeaveMeeting = async () => {
+  const handleLeaveMeeting = async (endForEveryone = true) => {
     if (!participantId) {
       router.push(isSignedIn ? "/dashboard" : "/");
       return;
     }
 
-    if (confirm(isHost ? "End call for all participants?" : "Are you sure you want to leave the meeting?")) {
-      try {
-        await leaveMeetingAction(participantId);
-      } catch (err) {
-        console.error("Failed to cleanly leave: ", err);
-      }
-      router.push(isSignedIn ? "/dashboard" : "/");
+    try {
+      await leaveMeetingAction(participantId, endForEveryone);
+    } catch (err) {
+      console.error("Failed to cleanly leave: ", err);
     }
+    router.push(isSignedIn ? "/dashboard" : "/");
   };
 
   const isHost = !!(isLoaded && isSignedIn && user && meetingState && user.id === meetingState.hostId);

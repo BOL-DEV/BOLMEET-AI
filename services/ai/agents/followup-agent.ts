@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { buildMeetingReportContext } from "../context/meeting-context";
 import { FOLLOWUP_SYSTEM_INSTRUCTION, buildFollowUpUserPrompt } from "../prompts/followup-prompt";
 import { cleanAndParseJSON } from "../utils";
+import { AIGateway } from "../gateway/ai-gateway";
 
 export interface GeneratedFollowUp {
   emailSummary: string;
@@ -10,54 +11,22 @@ export interface GeneratedFollowUp {
 }
 
 /**
- * Sends meeting context (summary, decisions, tasks, participants) to the Gemini model and returns follow-up content.
+ * Sends meeting context (summary, decisions, tasks, participants) to the AI Gateway and returns follow-up content.
  */
 export async function generateMeetingFollowUp(context: any, tone: string = "Professional"): Promise<GeneratedFollowUp> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    throw new Error("GEMINI_API_KEY is not configured in environment variables");
-  }
-
   const userPrompt = buildFollowUpUserPrompt(context, tone);
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=${apiKey}`;
+  console.log(`[Follow-up Agent] Generating post-meeting communications via AI Gateway for "${context.title}" (${context.meetingId}) in tone: ${tone}...`);
 
-  console.log(`[Follow-up Agent] Generating post-meeting communications for "${context.title}" (${context.meetingId}) in tone: ${tone}...`);
-
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      contents: [
-        {
-          parts: [
-            { text: userPrompt },
-          ],
-        },
-      ],
-      systemInstruction: {
-        parts: [
-          { text: FOLLOWUP_SYSTEM_INSTRUCTION },
-        ],
-      },
-      generationConfig: {
-        responseMimeType: "application/json",
-      },
-    }),
+  const gateway = AIGateway.getInstance();
+  const response = await gateway.generate(userPrompt, {
+    systemInstruction: FOLLOWUP_SYSTEM_INSTRUCTION,
+    responseMimeType: "application/json",
   });
 
-  if (!response.ok) {
-    const errorText = await response.text();
-    console.error("[Follow-up Agent] Gemini API request failed:", errorText);
-    throw new Error(`Gemini API request failed: ${errorText}`);
-  }
-
-  const data = await response.json();
-  const textOutput = data.candidates?.[0]?.content?.parts?.[0]?.text;
+  const textOutput = response.text;
 
   if (!textOutput) {
-    throw new Error("No follow-up candidate text returned from Gemini API");
+    throw new Error("No follow-up text output returned from AI Gateway");
   }
 
   try {
@@ -69,7 +38,7 @@ export async function generateMeetingFollowUp(context: any, tone: string = "Prof
     };
   } catch (error) {
     console.error("[Follow-up Agent] Failed to parse candidate JSON output:", textOutput);
-    throw new Error("Failed to parse structured JSON follow-up from Gemini Agent");
+    throw new Error("Failed to parse structured JSON follow-up from AI Agent");
   }
 }
 

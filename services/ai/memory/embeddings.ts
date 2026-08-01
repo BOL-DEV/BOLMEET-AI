@@ -1,43 +1,14 @@
 import { prisma } from "@/lib/prisma";
 import { randomUUID } from "crypto";
+import { AIGateway } from "../gateway/ai-gateway";
 
 /**
- * Calls Gemini text-embedding-004 API to generate a 768-dimensional vector embedding for the input text.
+ * Calls the AI Gateway to generate a 768-dimensional vector embedding for the input text.
  */
 export async function generateEmbedding(text: string): Promise<number[]> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    throw new Error("GEMINI_API_KEY is not configured in environment variables");
-  }
-
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:embedContent?key=${apiKey}`;
-
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      model: "models/gemini-embedding-001",
-      content: {
-        parts: [
-          {
-            text: text,
-          },
-        ],
-      },
-      outputDimensionality: 768,
-    }),
-  });
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    console.error("[Embedding Service] API request failed:", errorText);
-    throw new Error(`Embedding API request failed: ${errorText}`);
-  }
-
-  const data = await response.json();
-  const vector = data.embedding?.values;
+  const gateway = AIGateway.getInstance();
+  const response = await gateway.embed(text);
+  const vector = response.embedding;
 
   if (!vector || !Array.isArray(vector) || vector.length !== 768) {
     throw new Error(`Invalid embedding response: Expected 768 dimensions, got ${vector?.length || 0}`);

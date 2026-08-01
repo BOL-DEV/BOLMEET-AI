@@ -9,7 +9,7 @@ import {
   useTracks,
   RoomAudioRenderer
 } from "@livekit/components-react";
-import { Loader2, Sparkles, AlertCircle, PhoneOff } from "lucide-react";
+import { Loader2, Sparkles, AlertCircle, PhoneOff, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ParticipantGrid } from "./ParticipantGrid";
@@ -20,13 +20,15 @@ import { recordMeetingEventAction } from "@/features/meetings/actions";
 import { TranscriptSegment } from "./TranscriptPanel";
 import { VisualContextItem } from "./VisualContextPanel";
 import { captureVideoFrameToBlob } from "@/services/realtime/screenshot-capture";
+import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 
 interface LiveMeetingRoomProps {
   meetingId: string;
   participantId?: string;
   guestName?: string;
   isHost?: boolean;
-  onLeave: () => void;
+  onLeave: (endForEveryone?: boolean) => void;
   meetingTitle: string;
 }
 
@@ -89,7 +91,7 @@ export function LiveMeetingRoom({
         <AlertCircle className="w-12 h-12 text-rose-500 mb-3" />
         <h2 className="text-lg font-bold text-foreground mb-1">Failed to Connect</h2>
         <p className="text-xs text-muted-foreground text-center max-w-sm mb-4">{error || "Could not retrieve access parameters."}</p>
-        <Button onClick={onLeave} className="bg-secondary hover:bg-secondary/80 border border-border text-foreground/80">
+        <Button onClick={() => onLeave(false)} className="bg-secondary hover:bg-secondary/80 border border-border text-foreground/80">
           Back to Dashboard
         </Button>
       </div>
@@ -122,7 +124,7 @@ interface LiveMeetingRoomContentProps {
   meetingId: string;
   meetingTitle: string;
   isHost: boolean;
-  onLeave: () => void;
+  onLeave: (endForEveryone?: boolean) => void;
   guestName?: string;
   participantId?: string;
 }
@@ -159,10 +161,129 @@ function LiveMeetingRoomContent({
     createdAt: string;
   }>>([]);
 
+  // Reactions state
+  const [reactions, setReactions] = React.useState<Array<{ id: string; emoji: string; senderName: string }>>([]);
+  const [showEndCallModal, setShowEndCallModal] = React.useState(false);
+
+  // Subtitles state
+  const [activeSubtitle, setActiveSubtitle] = React.useState<{ speakerName: string; content: string } | null>(null);
+
+  // Hand raise state
+  const [raisedHands, setRaisedHands] = React.useState<Record<string, boolean>>({});
+
+  // Spotlight state
+  const [spotlightEnabled, setSpotlightEnabled] = React.useState(false);
+  const [currentSpeakerId, setCurrentSpeakerId] = React.useState<string | null>(null);
+  const [spotlightParticipantId, setSpotlightParticipantId] = React.useState<string | null>(null);
+
+  // Poll state
+  const [activePoll, setActivePoll] = React.useState<{
+    id: string;
+    question: string;
+    options: string[];
+    votes: Record<number, number>;
+    hasVoted: boolean;
+    votedOptionIndex?: number;
+    creatorName: string;
+  } | null>(null);
+
+  const triggerEmojiReaction = React.useCallback((emoji: string, senderName: string) => {
+    const id = `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
+    setReactions((prev) => [...prev, { id, emoji, senderName }]);
+    setTimeout(() => {
+      setReactions((prev) => prev.filter((r) => r.id !== id));
+    }, 3000);
+  }, []);
+
+  // Sync transcripts change to subtitles overlay
+  React.useEffect(() => {
+    if (transcripts.length > 0) {
+      const lastSegment = transcripts[transcripts.length - 1];
+      setActiveSubtitle({
+        speakerName: lastSegment.speakerName,
+        content: lastSegment.content,
+      });
+
+      const timer = setTimeout(() => {
+        setActiveSubtitle(null);
+      }, 4500);
+
+      return () => clearTimeout(timer);
+    }
+  }, [transcripts]);
+
+  // Monitor speaking states
+  React.useEffect(() => {
+    if (!spotlightEnabled) {
+      setSpotlightParticipantId(null);
+      return;
+    }
+
+    const speakingParticipant = participants.find(p => p.isSpeaking);
+    if (speakingParticipant) {
+      setCurrentSpeakerId(speakingParticipant.identity);
+    } else {
+      setCurrentSpeakerId(null);
+    }
+  }, [participants, spotlightEnabled]);
+
+  // Handle 10-second speak duration check for spotlight trigger
+  React.useEffect(() => {
+    if (!spotlightEnabled || !currentSpeakerId) {
+      if (!currentSpeakerId) {
+        const releaseTimer = setTimeout(() => {
+          setSpotlightParticipantId(null);
+        }, 5000);
+        return () => clearTimeout(releaseTimer);
+      }
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      setSpotlightParticipantId(currentSpeakerId);
+    }, 10000); // 10s continuous speaking threshold
+
+    return () => clearTimeout(timer);
+  }, [currentSpeakerId, spotlightEnabled]);
+
   React.useEffect(() => {
     if (typeof window !== "undefined") {
       setIsSidebarVisible(window.innerWidth >= 1024);
     }
+  }, []);
+
+  // Screen Wake Lock API Effect to prevent background throttling
+  React.useEffect(() => {
+    let wakeLock: any = null;
+
+    const requestWakeLock = async () => {
+      if (typeof window === "undefined" || !("wakeLock" in navigator)) return;
+      try {
+        wakeLock = await (navigator as any).wakeLock.request("screen");
+        console.log("[LiveMeetingRoom] Screen Wake Lock acquired successfully");
+      } catch (err: any) {
+        console.warn("[LiveMeetingRoom] Screen Wake Lock failed:", err.message);
+      }
+    };
+
+    requestWakeLock();
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        requestWakeLock();
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      if (wakeLock) {
+        wakeLock.release().then(() => {
+          console.log("[LiveMeetingRoom] Screen Wake Lock released");
+        }).catch(console.error);
+      }
+    };
   }, []);
 
   // Fetch existing transcripts and visuals history on join/load
@@ -366,6 +487,37 @@ function LiveMeetingRoomContent({
           setChatMessages((prev) => {
             if (prev.some((m) => m.id === parsed.data.id)) return prev;
             return [...prev, parsed.data];
+          });
+        } else if (parsed.type === "EMOJI_REACTION") {
+          triggerEmojiReaction(parsed.data.emoji, parsed.data.senderName);
+        } else if (parsed.type === "MEETING_ENDED_FOR_ALL") {
+          toast.info("The host has ended this meeting for everyone.");
+          onLeave(true);
+        } else if (parsed.type === "HAND_RAISE") {
+          const { identity, isRaised, senderName } = parsed.data;
+          setRaisedHands((prev) => ({
+            ...prev,
+            [identity]: isRaised,
+          }));
+          if (isRaised) {
+            toast.info(`${senderName} raised their hand ✋`, { duration: 4000 });
+          }
+        } else if (parsed.type === "POLL_CREATED") {
+          setActivePoll({
+            ...parsed.data,
+            hasVoted: false,
+          });
+          toast.info(`New poll from ${parsed.data.creatorName}: "${parsed.data.question}"`, { duration: 6000 });
+        } else if (parsed.type === "POLL_VOTED") {
+          const { pollId, optionIndex, voterName } = parsed.data;
+          setActivePoll((prev) => {
+            if (!prev || prev.id !== pollId) return prev;
+            const updatedVotes = { ...prev.votes };
+            updatedVotes[optionIndex] = (updatedVotes[optionIndex] || 0) + 1;
+            return {
+              ...prev,
+              votes: updatedVotes,
+            };
           });
         }
       } catch (err) {
@@ -596,6 +748,124 @@ function LiveMeetingRoomContent({
     }
   }, [room, guestName]);
 
+  const handleSendEmoji = React.useCallback(async (emoji: string) => {
+    if (!room) return;
+    const senderName = room.localParticipant.name || guestName || "Participant";
+    triggerEmojiReaction(emoji, senderName);
+
+    try {
+      const encoder = new TextEncoder();
+      const data = encoder.encode(JSON.stringify({
+        type: "EMOJI_REACTION",
+        data: { emoji, senderName },
+      }));
+      await room.localParticipant.publishData(data, { reliable: true });
+    } catch (err) {
+      console.error("[LiveMeetingRoom] Failed to publish emoji reaction:", err);
+    }
+  }, [room, guestName, triggerEmojiReaction]);
+
+  const handleHostLeave = React.useCallback(async (endForEveryone: boolean) => {
+    if (!room) return;
+    if (endForEveryone) {
+      try {
+        const encoder = new TextEncoder();
+        const data = encoder.encode(JSON.stringify({
+          type: "MEETING_ENDED_FOR_ALL",
+        }));
+        await room.localParticipant.publishData(data, { reliable: true });
+      } catch (err) {
+        console.error("[LiveMeetingRoom] Failed to broadcast meeting end event:", err);
+      }
+    }
+    onLeave(endForEveryone);
+  }, [room, onLeave]);
+
+  const handleToggleHand = React.useCallback(async () => {
+    if (!room) return;
+    const identity = room.localParticipant.identity;
+    const senderName = room.localParticipant.name || guestName || "Participant";
+    const isCurrentlyRaised = !!raisedHands[identity];
+    const nextState = !isCurrentlyRaised;
+
+    setRaisedHands((prev) => ({
+      ...prev,
+      [identity]: nextState,
+    }));
+
+    try {
+      const encoder = new TextEncoder();
+      const data = encoder.encode(JSON.stringify({
+        type: "HAND_RAISE",
+        data: { identity, isRaised: nextState, senderName },
+      }));
+      await room.localParticipant.publishData(data, { reliable: true });
+    } catch (err) {
+      console.error("[LiveMeetingRoom] Failed to publish hand raise state:", err);
+    }
+  }, [room, raisedHands, guestName]);
+
+  const handleCreatePoll = React.useCallback(async (question: string, options: string[]) => {
+    if (!room) return;
+    const creatorName = room.localParticipant.name || guestName || "Participant";
+    const id = `poll-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
+    const votes: Record<number, number> = {};
+    options.forEach((_, idx) => {
+      votes[idx] = 0;
+    });
+
+    const newPoll = {
+      id,
+      question,
+      options,
+      votes,
+      hasVoted: false,
+      creatorName,
+    };
+
+    setActivePoll(newPoll);
+    toast.success("Poll launched successfully!");
+
+    try {
+      const encoder = new TextEncoder();
+      const data = encoder.encode(JSON.stringify({
+        type: "POLL_CREATED",
+        data: newPoll,
+      }));
+      await room.localParticipant.publishData(data, { reliable: true });
+    } catch (err) {
+      console.error("[LiveMeetingRoom] Failed to publish launched poll:", err);
+    }
+  }, [room, guestName]);
+
+  const handleVote = React.useCallback(async (optionIndex: number) => {
+    if (!room || !activePoll) return;
+    const voterName = room.localParticipant.name || guestName || "Participant";
+
+    setActivePoll((prev) => {
+      if (!prev) return null;
+      const updatedVotes = { ...prev.votes };
+      updatedVotes[optionIndex] = (updatedVotes[optionIndex] || 0) + 1;
+      return {
+        ...prev,
+        hasVoted: true,
+        votedOptionIndex: optionIndex,
+        votes: updatedVotes,
+      };
+    });
+
+    try {
+      const encoder = new TextEncoder();
+      const data = encoder.encode(JSON.stringify({
+        type: "POLL_VOTED",
+        data: { pollId: activePoll.id, optionIndex, voterName },
+      }));
+      await room.localParticipant.publishData(data, { reliable: true });
+    } catch (err) {
+      console.error("[LiveMeetingRoom] Failed to publish poll vote:", err);
+    }
+  }, [room, activePoll, guestName]);
+
   // Float32 to Int16 PCM downsampling helper function
   function convertFloat32To16BitPCM(input: Float32Array): ArrayBuffer {
     const buffer = new ArrayBuffer(input.length * 2);
@@ -714,10 +984,20 @@ function LiveMeetingRoomContent({
                 trackRef={activeScreenShare} 
                 participantName={activeScreenShare.participant.name || "Participant"} 
               />
-              <ParticipantGrid participants={participants} hasScreenShare={true} />
+              <ParticipantGrid 
+                participants={participants} 
+                hasScreenShare={true} 
+                raisedHands={raisedHands}
+                spotlightParticipantId={spotlightParticipantId}
+              />
             </div>
           ) : (
-            <ParticipantGrid participants={participants} hasScreenShare={false} />
+            <ParticipantGrid 
+              participants={participants} 
+              hasScreenShare={false} 
+              raisedHands={raisedHands}
+              spotlightParticipantId={spotlightParticipantId}
+            />
           )}
         </div>
 
@@ -749,8 +1029,162 @@ function LiveMeetingRoomContent({
         )}
       </div>
 
+      {/* Floating Reactions Overlay */}
+      <style>{`
+        @keyframes floatUp {
+          0% { transform: translateY(0) scale(0.5); opacity: 0; }
+          15% { opacity: 1; transform: translateY(-30px) scale(1.1); }
+          85% { opacity: 1; }
+          100% { transform: translateY(-220px) scale(0.8); opacity: 0; }
+        }
+        .floating-reaction {
+          animation: floatUp 3.2s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
+        }
+      `}</style>
+
+      <div className="absolute inset-0 pointer-events-none z-45 overflow-hidden">
+        {reactions.map((r, idx) => (
+          <div
+            key={r.id}
+            className="absolute bottom-24 floating-reaction flex items-center space-x-1.5 bg-zinc-950/95 border border-zinc-800 text-zinc-100 px-3.5 py-1.5 rounded-full shadow-lg"
+            style={{
+              left: `${15 + (idx * 12) % 65}%`,
+            }}
+          >
+            <span className="text-base select-none">{r.emoji}</span>
+            <span className="text-4xs text-zinc-400 font-semibold select-none truncate max-w-[80px]">{r.senderName}</span>
+          </div>
+        ))}
+      </div>
+
+      {/* Host End Call Modal */}
+      {showEndCallModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-xs animate-in fade-in duration-200">
+          <div className="bg-zinc-950 border border-zinc-800 p-6 rounded-2xl max-w-sm w-full mx-4 shadow-2xl space-y-4">
+            <h3 className="text-base font-bold text-zinc-100 flex items-center">
+              <ShieldAlert className="w-5 h-5 text-rose-500 mr-2" />
+              End Call Options
+            </h3>
+            <p className="text-xs text-zinc-400 leading-relaxed">
+              You are the host of this meeting. Would you like to keep the meeting active for others or terminate it now?
+            </p>
+            <div className="flex flex-col gap-2 pt-2">
+              <Button
+                variant="destructive"
+                className="w-full font-semibold rounded-lg text-xs animate-pulse-slow"
+                onClick={() => {
+                  setShowEndCallModal(false);
+                  handleHostLeave(true);
+                }}
+              >
+                End Call for Everyone
+              </Button>
+              <Button
+                variant="secondary"
+                className="w-full font-semibold border border-zinc-800 bg-zinc-900 text-zinc-300 hover:bg-zinc-850 rounded-lg text-xs"
+                onClick={() => {
+                  setShowEndCallModal(false);
+                  handleHostLeave(false);
+                }}
+              >
+                Just Leave Call
+              </Button>
+              <Button
+                variant="ghost"
+                className="w-full text-zinc-500 hover:text-zinc-300 hover:bg-transparent rounded-lg text-xs"
+                onClick={() => setShowEndCallModal(false)}
+              >
+                Cancel
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Live Subtitles Overlay */}
+      {activeSubtitle && (
+        <div className="absolute bottom-28 left-1/2 -translate-x-1/2 z-30 bg-black/85 border border-zinc-800 text-zinc-100 px-4 py-2 rounded-xl max-w-lg text-center shadow-xl animate-in fade-in slide-in-from-bottom-2 duration-150 pointer-events-none">
+          <p className="text-4xs font-bold text-emerald-400 uppercase tracking-widest mb-0.5">{activeSubtitle.speakerName}</p>
+          <p className="text-xs font-medium text-zinc-100 leading-relaxed">{activeSubtitle.content}</p>
+        </div>
+      )}
+
+      {/* Live Poll floating card */}
+      {activePoll && (
+        <div className="absolute top-16 left-6 z-40 bg-zinc-950/95 border border-zinc-800 p-4 rounded-xl max-w-xs w-full shadow-2xl space-y-3.5 animate-in slide-in-from-left-2 duration-200 text-left">
+          <div className="flex items-center justify-between border-b border-border/20 pb-2">
+            <span className="text-4xs font-bold text-primary uppercase tracking-widest">Live Poll</span>
+            <span className="text-5xs text-muted-foreground">Launched by {activePoll.creatorName}</span>
+          </div>
+          <p className="text-xs font-bold text-zinc-100 leading-snug">{activePoll.question}</p>
+          
+          <div className="space-y-2">
+            {activePoll.options.map((option, idx) => {
+              const totalVotes = Object.values(activePoll.votes).reduce((a, b) => a + b, 0);
+              const optionVotes = activePoll.votes[idx] || 0;
+              const pct = totalVotes > 0 ? Math.round((optionVotes / totalVotes) * 100) : 0;
+              const isThisOptionVoted = activePoll.votedOptionIndex === idx;
+
+              return (
+                <div key={idx} className="relative overflow-hidden rounded-lg">
+                  {activePoll.hasVoted ? (
+                    <div className="w-full bg-zinc-900 border border-zinc-800/80 p-2 flex items-center justify-between overflow-hidden text-2xs">
+                      {/* Progress bar background */}
+                      <div 
+                        className="absolute inset-y-0 left-0 bg-primary/10 transition-all duration-500" 
+                        style={{ width: `${pct}%` }}
+                      />
+                      <span className={cn("relative z-10 font-medium truncate pr-2", isThisOptionVoted ? "text-primary" : "text-zinc-300")}>
+                        {option} {isThisOptionVoted && "✓"}
+                      </span>
+                      <span className="relative z-10 font-bold text-zinc-400">
+                        {pct}% ({optionVotes})
+                      </span>
+                    </div>
+                  ) : (
+                    <button
+                      onClick={() => handleVote(idx)}
+                      className="w-full bg-zinc-900 border border-zinc-800/60 hover:bg-zinc-850 hover:border-zinc-700 rounded-lg p-2 text-left text-2xs text-zinc-300 transition-all font-semibold active:scale-98"
+                    >
+                      {option}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {activePoll.hasVoted && (
+            <div className="flex items-center justify-between pt-1">
+              <span className="text-5xs text-muted-foreground">Total votes cast: {Object.values(activePoll.votes).reduce((a, b) => a + b, 0)}</span>
+              <button 
+                onClick={() => setActivePoll(null)}
+                className="text-zinc-500 hover:text-zinc-300 font-semibold text-5xs"
+              >
+                Dismiss Poll
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Control overlay */}
-      <MeetingControls onLeave={onLeave} isHost={isHost} />
+      <MeetingControls 
+        onLeave={() => {
+          if (isHost) {
+            setShowEndCallModal(true);
+          } else {
+            handleHostLeave(false);
+          }
+        }} 
+        isHost={isHost}
+        onSendEmoji={handleSendEmoji}
+        isHandRaised={!!raisedHands[room?.localParticipant?.identity || ""]}
+        onToggleHand={handleToggleHand}
+        spotlightEnabled={spotlightEnabled}
+        onToggleSpotlight={() => setSpotlightEnabled(!spotlightEnabled)}
+        onCreatePoll={handleCreatePoll}
+      />
     </div>
   );
 }

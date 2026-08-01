@@ -21,6 +21,50 @@ const envSchema = z.object({
   SUPABASE_SERVICE_ROLE_KEY: z.string().optional(),
   DEEPGRAM_API_KEY: z.string().optional(),
   GEMINI_API_KEY: z.string().optional(),
+  DEFAULT_STORAGE_PROVIDER: z.string().optional().default("backblaze"),
+  BACKBLAZE_KEY_ID: z.string().optional(),
+  BACKBLAZE_APPLICATION_KEY: z.string().optional(),
+  BACKBLAZE_BUCKET_NAME: z.string().optional(),
+  BACKBLAZE_ENDPOINT: z.string().optional(),
+  BACKBLAZE_REGION: z.string().optional(),
+}).superRefine((data, ctx) => {
+  if (data.DEFAULT_STORAGE_PROVIDER === "backblaze") {
+    if (!data.BACKBLAZE_KEY_ID) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["BACKBLAZE_KEY_ID"],
+        message: "BACKBLAZE_KEY_ID is required when DEFAULT_STORAGE_PROVIDER is 'backblaze'",
+      });
+    }
+    if (!data.BACKBLAZE_APPLICATION_KEY) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["BACKBLAZE_APPLICATION_KEY"],
+        message: "BACKBLAZE_APPLICATION_KEY is required when DEFAULT_STORAGE_PROVIDER is 'backblaze'",
+      });
+    }
+    if (!data.BACKBLAZE_BUCKET_NAME) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["BACKBLAZE_BUCKET_NAME"],
+        message: "BACKBLAZE_BUCKET_NAME is required when DEFAULT_STORAGE_PROVIDER is 'backblaze'",
+      });
+    }
+    if (!data.BACKBLAZE_ENDPOINT) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["BACKBLAZE_ENDPOINT"],
+        message: "BACKBLAZE_ENDPOINT must be a valid URL",
+      });
+    }
+    if (!data.BACKBLAZE_REGION) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["BACKBLAZE_REGION"],
+        message: "BACKBLAZE_REGION is required when DEFAULT_STORAGE_PROVIDER is 'backblaze'",
+      });
+    }
+  }
 });
 
 export const validateEnv = () => {

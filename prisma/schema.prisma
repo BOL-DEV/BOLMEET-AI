@@ -114,6 +114,7 @@ model Organization {
   memories     MeetingMemory[]
   conversations ChatConversation[]
   invites      OrganizationInvite[]
+  storageObjects StorageObject[]
 }
 
 model Membership {
@@ -175,6 +176,7 @@ model Meeting {
   visualContexts VisualContext[]
   visualMemories VisualMemory[]
   followUps      MeetingFollowUp[]
+  storageObjects StorageObject[]
 }
 
 model Participant {
@@ -368,4 +370,26 @@ model Notification {
   createdAt      DateTime @default(now())
 
   @@index([userId])
+}
+
+model StorageObject {
+  id             String       @id @default(uuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  meetingId      String?
+  meeting        Meeting?     @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  provider       String
+  objectKey      String       @unique
+  bucket         String
+  fileName       String
+  mimeType       String
+  fileSize       Int
+  category       String       // "recording" | "screenshot" | "attachment" | "export"
+  uploadedBy     String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([organizationId])
+  @@index([meetingId])
+  @@index([category])
 }

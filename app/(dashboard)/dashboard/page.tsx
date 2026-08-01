@@ -279,17 +279,20 @@ export default function DashboardPage() {
           </div>
         </Card>
 
-        {/* AI Capabilities */}
-        <Card className="bg-zinc-950 border border-zinc-900 p-5 flex flex-col justify-between hover:border-zinc-800 transition-all">
+        {/* AI Gateway status */}
+        <Card className="bg-zinc-950 border border-zinc-900 p-5 flex flex-col justify-between hover:border-zinc-800 transition-all relative overflow-hidden group">
+          <div className="absolute top-0 right-0 w-24 h-24 bg-emerald-500/5 rounded-full blur-xl group-hover:bg-emerald-500/10 transition-all" />
           <div className="flex items-center justify-between mb-4">
-            <span className="text-2xs font-bold text-zinc-500 uppercase tracking-wider">AI Integration</span>
+            <span className="text-2xs font-bold text-zinc-500 uppercase tracking-wider">AI Gateway</span>
             <div className="p-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-emerald-500">
-              <Sparkles className="w-3.5 h-3.5" />
+              <Sparkles className="w-3.5 h-3.5 animate-pulse" />
             </div>
           </div>
           <div>
-            <div className="text-3xl font-bold text-white mb-1">Gemini 3.5</div>
-            <p className="text-3xs text-zinc-500">Structured decision & task agents</p>
+            <div className="text-3xl font-bold text-white mb-1 flex items-baseline gap-1.5">
+              Active <span className="text-3xs font-semibold text-emerald-400 uppercase tracking-wider px-1.5 py-0.5 rounded bg-emerald-500/10">Unified</span>
+            </div>
+            <p className="text-3xs text-zinc-500">Provider-agnostic agent router</p>
           </div>
         </Card>
 
@@ -425,6 +428,15 @@ export default function DashboardPage() {
                 </div>
                 <p className="text-zinc-500 text-3xs leading-relaxed">
                   Auto-transcribes meeting sessions, assigns tasks, logs decisions, and builds comprehensive summaries dynamically.
+                </p>
+              </div>
+
+              <div className="p-3 rounded-lg border border-zinc-900/60 bg-zinc-900/10 text-xs space-y-1.5">
+                <div className="font-semibold text-zinc-300 flex items-center gap-1.5">
+                  <FolderDot className="w-3.5 h-3.5 text-zinc-500" /> Storage Gateway
+                </div>
+                <p className="text-zinc-500 text-3xs leading-relaxed">
+                  Decouples uploads of recordings, screenshots, and meeting documents in organization-isolated cloud folders.
                 </p>
               </div>
             </div>

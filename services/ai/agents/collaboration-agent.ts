@@ -3,6 +3,7 @@ import { buildMeetingReportContext } from "../context/meeting-context";
 import { COLLABORATION_SYSTEM_INSTRUCTION, buildCollaborationUserPrompt } from "../prompts/collaboration-prompt";
 import { cleanAndParseJSON } from "../utils";
 import { ingestMeetingMemories } from "../memory/ingestion";
+import { AIGateway } from "../gateway/ai-gateway";
 
 export interface GeneratedCollaboration {
   teamUpdate: string;
@@ -11,54 +12,22 @@ export interface GeneratedCollaboration {
 }
 
 /**
- * Sends meeting context (summary, decisions, tasks, participants) to the Gemini model and returns collaboration content.
+ * Sends meeting context (summary, decisions, tasks, participants) to the AI Gateway and returns collaboration content.
  */
 export async function generateMeetingCollaboration(context: any, tone: string = "Professional"): Promise<GeneratedCollaboration> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    throw new Error("GEMINI_API_KEY is not configured in environment variables");
-  }
-
   const userPrompt = buildCollaborationUserPrompt(context, tone);
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=${apiKey}`;
+  console.log(`[Collaboration Agent] Generating collaboration communications via AI Gateway for "${context.title}" (${context.meetingId}) in tone: ${tone}...`);
 
-  console.log(`[Collaboration Agent] Generating collaboration communications for "${context.title}" (${context.meetingId}) in tone: ${tone}...`);
-
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      contents: [
-        {
-          parts: [
-            { text: userPrompt },
-          ],
-        },
-      ],
-      systemInstruction: {
-        parts: [
-          { text: COLLABORATION_SYSTEM_INSTRUCTION },
-        ],
-      },
-      generationConfig: {
-        responseMimeType: "application/json",
-      },
-    }),
+  const gateway = AIGateway.getInstance();
+  const response = await gateway.generate(userPrompt, {
+    systemInstruction: COLLABORATION_SYSTEM_INSTRUCTION,
+    responseMimeType: "application/json",
   });
 
-  if (!response.ok) {
-    const errorText = await response.text();
-    console.error("[Collaboration Agent] Gemini API request failed:", errorText);
-    throw new Error(`Gemini API request failed: ${errorText}`);
-  }
-
-  const data = await response.json();
-  const textOutput = data.candidates?.[0]?.content?.parts?.[0]?.text;
+  const textOutput = response.text;
 
   if (!textOutput) {
-    throw new Error("No collaboration candidate text returned from Gemini API");
+    throw new Error("No collaboration text output returned from AI Gateway");
   }
 
   try {
@@ -70,7 +39,7 @@ export async function generateMeetingCollaboration(context: any, tone: string = 
     };
   } catch (error) {
     console.error("[Collaboration Agent] Failed to parse candidate JSON output:", textOutput);
-    throw new Error("Failed to parse structured JSON collaboration from Gemini Agent");
+    throw new Error("Failed to parse structured JSON collaboration from AI Agent");
   }
 }
 

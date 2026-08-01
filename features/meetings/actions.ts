@@ -220,7 +220,7 @@ export async function startMeetingAction(meetingId: string) {
 /**
  * Leaves a meeting session, ending the meeting if host leaves
  */
-export async function leaveMeetingAction(participantId: string) {
+export async function leaveMeetingAction(participantId: string, endForEveryone = true) {
   const participant = await prisma.participant.findUnique({
     where: { id: participantId },
     include: { meeting: true },
@@ -250,28 +250,91 @@ export async function leaveMeetingAction(participantId: string) {
     },
   });
 
-  // Host leaves -> Complete meeting
+  // Host leaves -> Complete meeting if requested
   if (participant.role === ParticipantRole.HOST) {
-    await prisma.meeting.update({
-      where: { id: participant.meetingId },
-      data: {
-        status: MeetingStatus.COMPLETED,
-        endedAt: new Date(),
-      },
-    });
+    if (endForEveryone) {
+      await prisma.meeting.update({
+        where: { id: participant.meetingId },
+        data: {
+          status: MeetingStatus.COMPLETED,
+          endedAt: new Date(),
+        },
+      });
 
-    await prisma.meetingEvent.create({
-      data: {
-        meetingId: participant.meetingId,
-        type: MeetingEventType.MEETING_ENDED,
-        metadata: { details: "Meeting room ended because the Host left the session." },
-      },
-    });
+      await prisma.meetingEvent.create({
+        data: {
+          meetingId: participant.meetingId,
+          type: MeetingEventType.MEETING_ENDED,
+          metadata: { details: "Meeting room ended because the Host ended the session." },
+        },
+      });
 
-    // Trigger report generation in background without blocking host exit
-    generateAndSaveReport(participant.meetingId).catch((err) => {
-      console.error(`[Background Report Generation] Failed for meeting ${participant.meetingId}:`, err);
-    });
+      // Trigger report generation in background without blocking host exit
+      generateAndSaveReport(participant.meetingId).catch((err) => {
+        console.error(`[Background Report Generation] Failed for meeting ${participant.meetingId}:`, err);
+      });
+    } else {
+      await prisma.meetingEvent.create({
+        data: {
+          meetingId: participant.meetingId,
+          type: MeetingEventType.PARTICIPANT_LEFT,
+          metadata: { details: "Host left the session, but meeting remains active." },
+        },
+      });
+    }
+  }
+
+  // Count active participants remaining in this room
+  const activeCount = await prisma.participant.count({
+    where: {
+      meetingId: participant.meetingId,
+      leftAt: null,
+    },
+  });
+
+  if (activeCount === 0) {
+    // Schedule a 30-minute idle termination check
+    setTimeout(async () => {
+      try {
+        const currentActiveCount = await prisma.participant.count({
+          where: {
+            meetingId: participant.meetingId,
+            leftAt: null,
+          },
+        });
+
+        if (currentActiveCount === 0) {
+          const currentMeeting = await prisma.meeting.findUnique({
+            where: { id: participant.meetingId },
+          });
+
+          if (currentMeeting && currentMeeting.status === MeetingStatus.ACTIVE) {
+            await prisma.meeting.update({
+              where: { id: participant.meetingId },
+              data: {
+                status: MeetingStatus.COMPLETED,
+                endedAt: new Date(),
+              },
+            });
+
+            await prisma.meetingEvent.create({
+              data: {
+                meetingId: participant.meetingId,
+                type: MeetingEventType.MEETING_ENDED,
+                metadata: { details: "Meeting auto-terminated due to 30 minutes of inactivity." },
+              },
+            });
+
+            // Trigger report generation in background
+            generateAndSaveReport(participant.meetingId).catch((err) => {
+              console.error(`[Background Report Generation] Failed for meeting ${participant.meetingId}:`, err);
+            });
+          }
+        }
+      } catch (err) {
+        console.error("[Inactivity Auto-Termination] Failed to run check:", err);
+      }
+    }, 30 * 60 * 1000); // 30 minutes
   }
 
   revalidatePath("/dashboard");
