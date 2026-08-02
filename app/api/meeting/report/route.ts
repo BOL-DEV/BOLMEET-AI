@@ -36,6 +36,13 @@ export async function GET(req: NextRequest) {
         );
       }
 
+      // Meeting is concluded but report isn't generated yet.
+      // Trigger background report generation so it is resolved on subsequent polls.
+      console.log(`[API Meeting Report GET] Triggering background generation for completed meeting ${meetingId}...`);
+      generateAndSaveReport(meetingId).catch((bgErr) => {
+        console.error(`[Background Report Generation Failed for ${meetingId}]:`, bgErr);
+      });
+
       // Meeting is concluded but report isn't generated yet (or is currently generating in the background)
       return NextResponse.json({
         status: "generating",
