@@ -104,8 +104,19 @@ export async function POST(req: NextRequest) {
       return new Response(JSON.stringify({ error: "Conversation not found" }), { status: 404 });
     }
 
+    // Fetch membership to get user role
+    const membership = await prisma.membership.findUnique({
+      where: {
+        userId_organizationId: {
+          userId: dbUser.id,
+          organizationId: conversation.organizationId,
+        },
+      },
+    });
+    const userRole = membership?.role || "MEMBER";
+
     // 3. Fetch top 8 relevant vector memories across the organization boundary
-    const memories = await searchMemories(content, conversation.organizationId, 8);
+    const memories = await searchMemories(content, conversation.organizationId, 8, dbUser.id, userRole);
 
     // 4. Fetch the last 10 dialog history records
     const historyDb = await prisma.chatMessage.findMany({

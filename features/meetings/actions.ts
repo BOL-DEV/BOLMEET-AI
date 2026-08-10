@@ -55,7 +55,8 @@ export async function createMeetingAction(
   title: string,
   description?: string,
   allowGuests = true,
-  organizationId?: string
+  organizationId?: string,
+  isPrivate = false
 ) {
   const dbUser = await getSessionUser();
   if (!dbUser) {
@@ -79,6 +80,7 @@ export async function createMeetingAction(
       description: description || null,
       meetingCode,
       allowGuests,
+      isPrivate,
       hostId: dbUser.id,
       organizationId: resolvedOrgId || null,
       status: MeetingStatus.UPCOMING,
@@ -112,6 +114,35 @@ export async function joinMeetingAction(meetingCode: string, guestName?: string)
   }
 
   const dbUser = await getSessionUser();
+
+  // If the meeting is marked as private/executive, enforce strict authorization
+  if (meeting.isPrivate) {
+    if (!dbUser) {
+      return { success: false, error: "Access Denied: Private meetings require authentication." };
+    }
+
+    const isHost = dbUser.id === meeting.hostId;
+    let isAuthorized = isHost;
+
+    if (!isAuthorized && meeting.organizationId) {
+      const membership = await prisma.membership.findUnique({
+        where: {
+          userId_organizationId: {
+            userId: dbUser.id,
+            organizationId: meeting.organizationId,
+          },
+        },
+      });
+      // Expose private meetings only to organization ADMINs
+      if (membership?.role === "ADMIN") {
+        isAuthorized = true;
+      }
+    }
+
+    if (!isAuthorized) {
+      return { success: false, error: "Access Denied: You do not have permission to join this private executive meeting." };
+    }
+  }
 
   // Access check for guests
   if (!dbUser) {

@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { auth } from "@/auth";
 import { generateAndSaveReport } from "@/services/ai/agents/report-agent";
 
 /**
  * GET /api/meeting/report?meetingId=[id]
  * Retrieves the generated meeting report. If it doesn't exist yet, it returns a "generating" status.
+ * Enforces strict authorization checking for private/executive meetings.
  */
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
@@ -15,20 +17,49 @@ export async function GET(req: NextRequest) {
   }
 
   try {
+    const meeting = await prisma.meeting.findUnique({
+      where: { id: meetingId },
+    });
+
+    if (!meeting) {
+      return NextResponse.json({ error: "Meeting not found" }, { status: 404 });
+    }
+
+    // Enforce strict access control for private executive meetings
+    if (meeting.isPrivate) {
+      const session = await auth();
+      const userId = session?.user?.id;
+      if (!userId) {
+        return NextResponse.json({ error: "Unauthorized: Private meeting" }, { status: 401 });
+      }
+
+      const isHost = meeting.hostId === userId;
+      let isAuthorized = isHost;
+
+      if (!isAuthorized && meeting.organizationId) {
+        const membership = await prisma.membership.findUnique({
+          where: {
+            userId_organizationId: {
+              userId,
+              organizationId: meeting.organizationId,
+            },
+          },
+        });
+        if (membership?.role === "ADMIN") {
+          isAuthorized = true;
+        }
+      }
+
+      if (!isAuthorized) {
+        return NextResponse.json({ error: "Forbidden: Access to private executive meeting report is denied" }, { status: 403 });
+      }
+    }
+
     const report = await prisma.meetingReport.findUnique({
       where: { meetingId },
     });
 
     if (!report) {
-      // Check if the meeting is completed
-      const meeting = await prisma.meeting.findUnique({
-        where: { id: meetingId },
-      });
-
-      if (!meeting) {
-        return NextResponse.json({ error: "Meeting not found" }, { status: 404 });
-      }
-
       if (meeting.status !== "COMPLETED") {
         return NextResponse.json(
           { error: "Meeting has not concluded yet", code: "MEETING_ACTIVE" },
@@ -89,6 +120,36 @@ export async function POST(req: NextRequest) {
 
     if (!meeting) {
       return NextResponse.json({ error: "Meeting not found" }, { status: 404 });
+    }
+
+    // Enforce access control on manual regeneration
+    if (meeting.isPrivate) {
+      const session = await auth();
+      const userId = session?.user?.id;
+      if (!userId) {
+        return NextResponse.json({ error: "Unauthorized: Private meeting" }, { status: 401 });
+      }
+
+      const isHost = meeting.hostId === userId;
+      let isAuthorized = isHost;
+
+      if (!isAuthorized && meeting.organizationId) {
+        const membership = await prisma.membership.findUnique({
+          where: {
+            userId_organizationId: {
+              userId,
+              organizationId: meeting.organizationId,
+            },
+          },
+        });
+        if (membership?.role === "ADMIN") {
+          isAuthorized = true;
+        }
+      }
+
+      if (!isAuthorized) {
+        return NextResponse.json({ error: "Forbidden: Access to private executive meeting report is denied" }, { status: 403 });
+      }
     }
 
     // Trigger report generation synchronously

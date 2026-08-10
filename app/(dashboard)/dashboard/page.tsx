@@ -101,6 +101,7 @@ export default function DashboardPage() {
   const [newTitle, setNewTitle] = React.useState("");
   const [newDesc, setNewDesc] = React.useState("");
   const [allowGuests, setAllowGuests] = React.useState(true);
+  const [isPrivate, setIsPrivate] = React.useState(false);
   
   const [generatedLink, setGeneratedLink] = React.useState("");
   const [isCopied, setIsCopied] = React.useState(false);
@@ -181,7 +182,7 @@ export default function DashboardPage() {
     setIsMeetingsLoading(true);
     try {
       const savedOrgId = localStorage.getItem("bolmeet_active_org_id") || undefined;
-      const meeting = await createMeetingAction(newTitle.trim(), newDesc.trim(), allowGuests, savedOrgId);
+      const meeting = await createMeetingAction(newTitle.trim(), newDesc.trim(), allowGuests, savedOrgId, isPrivate);
       
       // Update local view list and refresh current page
       fetchMeetings(currentPage);
@@ -193,6 +194,7 @@ export default function DashboardPage() {
       setNewTitle("");
       setNewDesc("");
       setAllowGuests(true);
+      setIsPrivate(false);
       setIsCreateOpen(false);
       setIsLinkOpen(true);
     } catch (err) {
@@ -494,6 +496,20 @@ export default function DashboardPage() {
                 type="checkbox"
                 checked={allowGuests}
                 onChange={(e) => setAllowGuests(e.target.checked)}
+                className="rounded border-zinc-800 text-emerald-500 bg-transparent focus:ring-0 w-4 h-4 cursor-pointer accent-emerald-500"
+                disabled={isMeetingsLoading}
+              />
+            </div>
+
+            <div className="flex items-center justify-between p-3 rounded-lg border border-zinc-800 bg-zinc-900/40">
+              <div className="space-y-0.5">
+                <div className="text-xs font-semibold text-zinc-300">Private Executive Meeting</div>
+                <div className="text-3xs text-zinc-500">Only Host and organization Admins can retrieve reports, summaries, or exports</div>
+              </div>
+              <input
+                type="checkbox"
+                checked={isPrivate}
+                onChange={(e) => setIsPrivate(e.target.checked)}
                 className="rounded border-zinc-800 text-emerald-500 bg-transparent focus:ring-0 w-4 h-4 cursor-pointer accent-emerald-500"
                 disabled={isMeetingsLoading}
               />

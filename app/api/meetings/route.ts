@@ -15,7 +15,7 @@ export async function GET(req: NextRequest) {
     const id = searchParams.get("id");
     const code = searchParams.get("code");
 
-    // 1. Single meeting detail retrieval (public if allowGuests, otherwise checked)
+    // 1. Single meeting detail retrieval (validated if private)
     if (id) {
       const meeting = await prisma.meeting.findUnique({
         where: { id },
@@ -24,6 +24,27 @@ export async function GET(req: NextRequest) {
 
       if (!meeting) {
         return NextResponse.json({ error: "Meeting not found" }, { status: 404 });
+      }
+
+      if (meeting.isPrivate) {
+        if (!session?.user?.id) {
+          return NextResponse.json({ error: "Unauthorized: Private meeting" }, { status: 401 });
+        }
+        const isHost = meeting.hostId === session.user.id;
+        let isAuthorized = isHost;
+        if (!isAuthorized && meeting.organizationId) {
+          const membership = await prisma.membership.findUnique({
+            where: {
+              userId_organizationId: { userId: session.user.id, organizationId: meeting.organizationId },
+            },
+          });
+          if (membership?.role === "ADMIN") {
+            isAuthorized = true;
+          }
+        }
+        if (!isAuthorized) {
+          return NextResponse.json({ error: "Forbidden: Access to private meeting details is denied" }, { status: 403 });
+        }
       }
 
       return NextResponse.json(meeting);
@@ -37,6 +58,27 @@ export async function GET(req: NextRequest) {
 
       if (!meeting) {
         return NextResponse.json({ error: "Meeting not found" }, { status: 404 });
+      }
+
+      if (meeting.isPrivate) {
+        if (!session?.user?.id) {
+          return NextResponse.json({ error: "Unauthorized: Private meeting" }, { status: 401 });
+        }
+        const isHost = meeting.hostId === session.user.id;
+        let isAuthorized = isHost;
+        if (!isAuthorized && meeting.organizationId) {
+          const membership = await prisma.membership.findUnique({
+            where: {
+              userId_organizationId: { userId: session.user.id, organizationId: meeting.organizationId },
+            },
+          });
+          if (membership?.role === "ADMIN") {
+            isAuthorized = true;
+          }
+        }
+        if (!isAuthorized) {
+          return NextResponse.json({ error: "Forbidden: Access to private meeting details is denied" }, { status: 403 });
+        }
       }
 
       return NextResponse.json(meeting);
@@ -80,16 +122,35 @@ export async function GET(req: NextRequest) {
     const page = Math.max(1, Number(searchParams.get("page") || "1"));
     const skip = (page - 1) * limit;
 
+    // Filter private meetings unless the user is host, admin, or participant
+    const meetingsQueryWhere: any = {
+      organizationId,
+    };
+
+    if (membership.role !== "ADMIN") {
+      meetingsQueryWhere.OR = [
+        { isPrivate: false },
+        { hostId: userId },
+        {
+          participants: {
+            some: {
+              userId,
+            },
+          },
+        },
+      ];
+    }
+
     const [meetings, totalCount] = await Promise.all([
       prisma.meeting.findMany({
-        where: { organizationId },
+        where: meetingsQueryWhere,
         include: { host: { select: { id: true, name: true, email: true, image: true } } },
         orderBy: { createdAt: "desc" },
         skip,
         take: limit,
       }),
       prisma.meeting.count({
-        where: { organizationId },
+        where: meetingsQueryWhere,
       }),
     ]);
 

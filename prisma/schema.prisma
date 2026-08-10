@@ -160,6 +160,7 @@ model Meeting {
   meetingCode    String        @unique
   status         MeetingStatus @default(UPCOMING)
   allowGuests    Boolean       @default(true)
+  isPrivate      Boolean       @default(false)
   startedAt      DateTime?
   endedAt        DateTime?
   createdAt      DateTime      @default(now())

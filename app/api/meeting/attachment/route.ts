@@ -41,7 +41,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Meeting is not scoped to an organization" }, { status: 400 });
     }
 
-    // Authorization: User must be meeting host or member of the organization
+    // Authorization: User must be meeting host, or member of the organization (or admin for private meetings)
     let isAuthorized = meeting.hostId === userId;
     if (!isAuthorized) {
       const membership = await prisma.membership.findUnique({
@@ -53,12 +53,16 @@ export async function POST(req: NextRequest) {
         },
       });
       if (membership) {
-        isAuthorized = true;
+        if (!meeting.isPrivate) {
+          isAuthorized = true;
+        } else if (membership.role === "ADMIN") {
+          isAuthorized = true;
+        }
       }
     }
 
     if (!isAuthorized) {
-      return NextResponse.json({ error: "Forbidden: You do not have access to this meeting workspace" }, { status: 403 });
+      return NextResponse.json({ error: "Forbidden: Access denied to private meeting attachments workspace" }, { status: 403 });
     }
 
     // 2. Read file to buffer
@@ -102,7 +106,7 @@ export async function POST(req: NextRequest) {
 
     // 5. Save metadata to database (upsert to handle retries without duplicate records)
     const provider = process.env.DEFAULT_STORAGE_PROVIDER || "backblaze";
-    
+
     try {
       const storageObject = await prisma.storageObject.upsert({
         where: { objectKey },
@@ -147,7 +151,7 @@ export async function POST(req: NextRequest) {
       });
     } catch (dbErr: any) {
       console.error("[Attachment API] Database write failed. Rolling back uploaded file:", dbErr);
-      
+
       // Rollback cleanup to prevent orphaned files in Backblaze
       try {
         await StorageGateway.getInstance().delete(bucketName, objectKey);
@@ -201,7 +205,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Meeting is not scoped to an organization" }, { status: 400 });
     }
 
-    // Authorization: User must be meeting host or member of the organization
+    // Authorization: User must be meeting host, or member of the organization (or admin for private meetings)
     let isAuthorized = meeting.hostId === userId;
     if (!isAuthorized) {
       const membership = await prisma.membership.findUnique({
@@ -213,12 +217,16 @@ export async function GET(req: NextRequest) {
         },
       });
       if (membership) {
-        isAuthorized = true;
+        if (!meeting.isPrivate) {
+          isAuthorized = true;
+        } else if (membership.role === "ADMIN") {
+          isAuthorized = true;
+        }
       }
     }
 
     if (!isAuthorized) {
-      return NextResponse.json({ error: "Forbidden: You do not have access to this meeting workspace" }, { status: 403 });
+      return NextResponse.json({ error: "Forbidden: Access denied to private meeting attachments workspace" }, { status: 403 });
     }
 
     // 2. Query all attachments for this meeting
