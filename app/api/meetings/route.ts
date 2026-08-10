@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
 
+import { cleanupEmptyMeetings } from "@/features/meetings/actions";
+
 /**
  * Endpoint for fetching meeting logs or listing meetings with organization scoping and pagination.
  * GET /api/meetings?id=[meetingId]
@@ -10,6 +12,9 @@ import { auth } from "@/auth";
  */
 export async function GET(req: NextRequest) {
   try {
+    // Clean up empty inactive meetings in the background
+    cleanupEmptyMeetings().catch((err) => console.error("[API Meetings] Inactivity cleanup failed:", err));
+
     const session = await auth();
     const { searchParams } = new URL(req.url);
     const id = searchParams.get("id");

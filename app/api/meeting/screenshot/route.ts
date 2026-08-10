@@ -169,12 +169,23 @@ export async function POST(req: NextRequest) {
         return { screenCapture, visualContext, visualMemory };
       });
 
+      // Generate secure signed URL for the newly uploaded screenshot frame
+      let signedUrl = uploadResult.publicUrl;
+      try {
+        signedUrl = await StorageGateway.getInstance().getSignedUrl(bucketName, objectKey, 3600);
+      } catch (signErr) {
+        console.warn("[API Screenshot] Failed to generate signed URL for uploaded screenshot:", signErr);
+      }
+
       return NextResponse.json({
         success: true,
-        screenCapture: dbTransaction.screenCapture,
+        screenCapture: {
+          ...dbTransaction.screenCapture,
+          imageUrl: signedUrl,
+        },
         visualContext: {
           ...dbTransaction.visualContext,
-          imageUrl: dbTransaction.screenCapture.imageUrl,
+          imageUrl: signedUrl,
           timestamp: dbTransaction.screenCapture.timestamp.toISOString(),
           importantElements: legacyAnalysis.importantElements,
           relatedDiscussion: legacyAnalysis.relatedDiscussion,
@@ -182,6 +193,7 @@ export async function POST(req: NextRequest) {
         },
         visualMemory: {
           ...dbTransaction.visualMemory,
+          imageUrl: signedUrl,
           visualType: visionResult.visualType,
           confidence: visionResult.confidence,
           linkedInsight: correlation.linkedInsight,

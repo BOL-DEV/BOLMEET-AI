@@ -388,3 +388,57 @@ export async function recordMeetingEventAction(
     },
   });
 }
+
+/**
+ * Automatically terminates meetings that have had 0 active participants for more than 30 minutes.
+ */
+export async function cleanupEmptyMeetings() {
+  const thirtyMinutesAgo = new Date(Date.now() - 30 * 60 * 1000);
+  
+  try {
+    const activeMeetings = await prisma.meeting.findMany({
+      where: {
+        status: MeetingStatus.ACTIVE,
+      },
+      include: {
+        participants: {
+          orderBy: { leftAt: "desc" },
+        },
+      },
+    });
+
+    for (const meeting of activeMeetings) {
+      const activeParticipants = meeting.participants.filter(p => p.leftAt === null);
+      if (activeParticipants.length === 0) {
+        const lastLeft = meeting.participants[0]?.leftAt;
+        if (
+          (lastLeft && new Date(lastLeft) < thirtyMinutesAgo) ||
+          (!lastLeft && meeting.createdAt < thirtyMinutesAgo)
+        ) {
+          console.log(`[Auto-Termination] Terminating empty meeting ${meeting.id} due to 30 mins inactivity.`);
+          await prisma.meeting.update({
+            where: { id: meeting.id },
+            data: {
+              status: MeetingStatus.COMPLETED,
+              endedAt: new Date(),
+            },
+          });
+
+          await prisma.meetingEvent.create({
+            data: {
+              meetingId: meeting.id,
+              type: MeetingEventType.MEETING_ENDED,
+              metadata: { details: "Meeting auto-terminated due to 30 minutes of inactivity." },
+            },
+          });
+
+          generateAndSaveReport(meeting.id).catch((err) => {
+            console.error(`[Background Report Generation] Failed for meeting ${meeting.id}:`, err);
+          });
+        }
+      }
+    }
+  } catch (err) {
+    console.error("[Cleanup Empty Meetings] Failed:", err);
+  }
+}
